@@ -100,7 +100,7 @@ Nouvelle appli : ajouter une ligne dans `APPLIS` (`reseaux.js`).
 
 Jeu entre potes, en ligne : `https://oen-n.github.io/hello-world/mairie/`
 
-- Chacun crée sa ville dans les Pays de la Loire : son nom, l'endroit sur la carte (ou une vraie commune), sa couleur, son emblème ;
+- Chacun crée sa ville dans les Pays de la Loire : son nom, **sa photo** (affichée sur la carte, en affiche géante sur la mairie et dans le classement), l'endroit sur la carte (ou une vraie commune), sa couleur, son emblème ;
 - chacun choisit son camp : **gauche** (militants, syndicats, étudiants, black bloc, camion sono, montgolfière) ou **droite** (police, CRS, gendarmes, armée, blindés, Rafale) ;
 - chaque camp se fait attaquer par celui d'en face (gauchos d'un côté ; préfet, identitaires, promoteurs de l'autre), et attaquer le camp adverse donne +20 % ;
 - **vue « Ma ville »** en 3D isométrique style pixel : on démarre avec une mairie, un commissariat et deux routes, puis on construit soi-même routes, logements, parcs, caserne… case par case, avec habitants, voitures et forces de l'ordre qui circulent, et les manifs / attaques qui débarquent dans la ville ;

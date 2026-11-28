@@ -109,6 +109,17 @@
         const b = bloc(cx, cy, 0.92, 0.92, h, '#6a7a99', '#efe6d2', '#d3c7ad');
         fenetres(b.Wb, b.Sb, h, 2 + Math.floor(j.bat.mairie / 2), 4, jour);
         fenetres(b.Sb, b.Eb, h, 2 + Math.floor(j.bat.mairie / 2), 4, jour);
+        // la photo de la ville en affiche géante sur la façade
+        const img = window.photoImage && window.photoImage(j.id);
+        if (img) {
+          const P = (u, v) => [b.Wb[0] + (b.Sb[0] - b.Wb[0]) * u, b.Wb[1] + (b.Sb[1] - b.Wb[1]) * u - h * v];
+          poly([P(0.12, 0.95), P(0.88, 0.95), P(0.88, 0.25), P(0.12, 0.25)], '#fff');
+          const o = P(0.16, 0.91), ux = P(0.84, 0.91), vy = P(0.16, 0.29);
+          ctx.save();
+          ctx.transform(ux[0] - o[0], ux[1] - o[1], vy[0] - o[0], vy[1] - o[1], o[0], o[1]);
+          ctx.drawImage(img, 0, 0, 1, 1);
+          ctx.restore();
+        }
         // porte et horloge
         const px = (b.Wb[0] + b.Sb[0]) / 2, py = (b.Wb[1] + b.Sb[1]) / 2;
         ctx.fillStyle = '#6b4423'; ctx.fillRect(Math.round(px) - 2, Math.round(py) - 5, 3, 5);
