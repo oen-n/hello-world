@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Monsieur le Maire – La guerre des communes</title>
+<meta name="description" content="Jeu entre potes : gère ta commune, protège-la des manifs avec flics et armée, et attaque les villes de tes amis.">
+<meta name="theme-color" content="#002395">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏛️</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ======== ACCUEIL ======== -->
+<section id="accueil" class="ecran">
+  <div class="drapeau"><span></span><span></span><span></span></div>
+  <h1>🏛️ Monsieur le Maire</h1>
+  <p class="sous-titre">La guerre des communes</p>
+  <p class="pitch">Gère ta ville, lève les impôts, construis… et protège-la des manifs de gauchos avec ta police et ton armée.
+    Quand t’es assez costaud, va piller les communes de tes potes&nbsp;!</p>
+
+  <div class="carte-form">
+    <label>Ton nom de maire
+      <input id="f-nom" maxlength="20" placeholder="Ex. : Jean-Michel" autocomplete="nickname">
+    </label>
+    <label>Ta commune
+      <select id="f-ville"></select>
+    </label>
+
+    <div class="onglets-accueil">
+      <button class="actif" data-mode="creer">➕ Créer une partie</button>
+      <button data-mode="rejoindre">🤝 Rejoindre des potes</button>
+    </div>
+
+    <div id="mode-creer">
+      <label>Durée du mandat
+        <select id="f-duree">
+          <option value="900">15 minutes</option>
+          <option value="1800" selected>30 minutes</option>
+          <option value="2700">45 minutes</option>
+          <option value="3600">1 heure</option>
+          <option value="0">Sans fin</option>
+        </select>
+      </label>
+      <label>Maires robots (si vous êtes peu)
+        <select id="f-bots">
+          <option value="0">Aucun</option>
+          <option value="1">1</option>
+          <option value="2" selected>2</option>
+          <option value="3">3</option>
+          <option value="5">5</option>
+        </select>
+      </label>
+      <button id="b-creer" class="gros">🎗️ Créer la partie</button>
+      <p class="petit">Ton téléphone ou ton ordi fait office de serveur : <b>garde la page ouverte</b> pendant la partie.</p>
+    </div>
+
+    <div id="mode-rejoindre" hidden>
+      <label>Code de la partie
+        <input id="f-code" maxlength="5" placeholder="Ex. : K7Q2M" autocapitalize="characters" autocomplete="off">
+      </label>
+      <button id="b-rejoindre" class="gros">🤝 Rejoindre</button>
+    </div>
+
+    <button id="b-reprendre" class="secondaire" hidden>♻️ Reprendre ma partie en cours</button>
+    <p id="accueil-msg" class="erreur"></p>
+  </div>
+
+  <details class="regles">
+    <summary>📜 Les règles</summary>
+    <ul>
+      <li>💶 Ta ville rapporte des <b>impôts</b> en continu. Impôts hauts = plus d’argent mais habitants de mauvaise humeur.</li>
+      <li>📢 Régulièrement, <b>une manif débarque</b> (étudiants, black bloc, zadistes…). Plus ta ville est grande et de mauvaise humeur, plus elle est grosse.</li>
+      <li>👮 Si ta <b>défense</b> (police, CRS, gendarmes, armée, barricades) est plus forte : manif dispersée, prime de l’État. Sinon : casse, habitants qui partent, bâtiments saccagés.</li>
+      <li>⚔️ Après la trêve de 3 minutes, envoie tes troupes <b>piller les communes de tes potes</b>. L’attaque doit dépasser leur défense. Attention : les troupes parties ne défendent plus ta ville&nbsp;!</li>
+      <li>🛡️ Une ville pillée est protégée 90 secondes.</li>
+      <li>🏆 À la fin du mandat, le plus gros score gagne (habitants, bâtiments, manifs repoussées, victoires, butin).</li>
+    </ul>
+  </details>
+</section>
+
+<!-- ======== JEU ======== -->
+<section id="jeu" class="ecran" hidden>
+  <header id="barre">
+    <div class="ma-ville"><span id="h-pastille" class="pastille"></span><b id="h-ville">—</b><small id="h-nom"></small></div>
+    <div class="stats">
+      <span title="Argent">💶 <b id="h-argent">0</b><small id="h-revenu"></small></span>
+      <span title="Habitants">👥 <b id="h-pop">0</b><small id="h-popmax"></small></span>
+      <span title="Humeur des habitants">😊 <b id="h-humeur">0</b></span>
+      <span title="Puissance de défense">🛡️ <b id="h-def">0</b></span>
+      <span title="Temps restant">⏱️ <b id="h-temps">—</b></span>
+    </div>
+    <button id="b-code" class="code" title="Partager le code">Code <b id="h-code">—</b> 📤</button>
+  </header>
+
+  <div id="alerte" hidden></div>
+  <div id="connexion" hidden>Connexion perdue avec l’hôte… reconnexion en cours</div>
+
+  <main>
+    <div id="carte-zone">
+      <svg id="carte" viewBox="20 0 1050 1050" aria-label="Carte de France"></svg>
+      <div id="legende-carte">Touche une ville ennemie pour l’attaquer</div>
+    </div>
+
+    <div id="panneau">
+      <nav class="onglets">
+        <button data-onglet="ville" class="actif">🏛️ Ville</button>
+        <button data-onglet="forces">👮 Forces</button>
+        <button data-onglet="attaque">⚔️ Attaque</button>
+        <button data-onglet="classement">🏆 Score</button>
+        <button data-onglet="journal">📰 Infos <i id="badge-chat" hidden></i></button>
+      </nav>
+      <div id="o-ville" class="onglet"></div>
+      <div id="o-forces" class="onglet" hidden></div>
+      <div id="o-attaque" class="onglet" hidden></div>
+      <div id="o-classement" class="onglet" hidden></div>
+      <div id="o-journal" class="onglet" hidden>
+        <div id="journal"></div>
+        <form id="chat-form"><input id="chat-txt" maxlength="200" placeholder="Chambrer les autres maires…" autocomplete="off"><button>Envoyer</button></form>
+      </div>
+    </div>
+  </main>
+  <div id="toasts"></div>
+</section>
+
+<!-- ======== FIN ======== -->
+<div id="fin" hidden>
+  <div class="boite">
+    <h2>🏆 Fin du mandat !</h2>
+    <ol id="fin-classement"></ol>
+    <button onclick="location.href=location.pathname+location.search">Nouvelle partie</button>
+    <button class="secondaire" onclick="document.getElementById('fin').hidden=true">Voir la carte</button>
+  </div>
+</div>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="engine.js"></script>
+<script src="net.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

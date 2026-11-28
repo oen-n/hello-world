@@ -93,3 +93,22 @@ Une marque commune pour toutes les applis, présente sur Instagram et TikTok.
 | `promo/reseaux/*.png` | Photo de profil, post de présentation, couvertures de vidéos, modèle « nouvelle appli » (sources HTML à côté) |
 
 Nouvelle appli : ajouter une ligne dans `APPLIS` (`reseaux.js`).
+
+---
+
+# 🏛️ Monsieur le Maire – La guerre des communes (dossier `mairie/`)
+
+Jeu entre potes, en ligne : `https://oen-n.github.io/hello-world/mairie/`
+
+- Chacun est maire d'une commune française : impôts, bâtiments, police, armée ;
+- des manifs arrivent régulièrement : il faut une défense assez forte pour les disperser ;
+- après 3 minutes de trêve, on peut envoyer ses troupes piller les villes des autres ;
+- le meilleur score à la fin du mandat gagne.
+
+Un joueur crée la partie (son navigateur sert de serveur, il garde la page ouverte), les autres entrent le code à 5 caractères. Connexion en pair-à-pair (PeerJS, `mairie/vendor/`). Pour tester seul dans plusieurs onglets : ajouter `?local` à l'adresse.
+
+| Fichier | Rôle |
+|---|---|
+| `mairie/engine.js` | Règles du jeu (économie, manifs, combats, robots) |
+| `mairie/net.js` | Réseau (hôte / joueurs) |
+| `mairie/app.js`, `index.html`, `style.css` | Interface et carte |
