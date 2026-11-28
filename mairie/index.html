@@ -28,6 +28,16 @@
     </label>
 
     <div class="champ">
+      <span class="etiquette">La photo de ta ville <small class="inline">(facultatif : un selfie, ton chat, ton blason…)</small></span>
+      <div class="choix-photo">
+        <div id="f-photo-apercu" class="photo-apercu">📷</div>
+        <label class="bouton-photo">📷 Choisir une photo<input id="f-photo" type="file" accept="image/*" hidden></label>
+        <button type="button" id="f-photo-retirer" class="secondaire" hidden>Retirer</button>
+      </div>
+      <small>Elle sera visible par tous les joueurs de la partie : pas de photo de quelqu’un sans son accord.</small>
+    </div>
+
+    <div class="champ">
       <span class="etiquette">Ton camp</span>
       <div class="camps">
         <button type="button" data-camp="gauche"><b>🌹 Gauche</b><small>Militants, syndicats, étudiants, black bloc, camion sono. Tes ennemis : les réacs, le préfet, les promoteurs.</small></button>

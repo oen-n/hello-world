@@ -25,6 +25,38 @@
   const envoi = {};           // troupes choisies pour l'attaque
   let dernierChat = 0;
 
+  // ---------- Photos des villes ----------
+  // Elles ne voyagent pas avec l'état (trop lourd à envoyer 2 fois par seconde) :
+  // l'hôte les garde à part et les envoie seulement quand elles changent.
+  let photos = {}, photosModifiees = true;
+  const photoValide = p => typeof p === 'string' && /^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(p) && p.length < 40000;
+  const sansPhotos = st => ({ ...st, photos: undefined });
+  const cachePhotos = {};
+  window.photoImage = id => {
+    const p = photos[id]; if (!p) return null;
+    let c = cachePhotos[id];
+    if (!c || c.src !== p) { c = new Image(); c.src = p; cachePhotos[id] = c; }
+    return c.complete && c.naturalWidth ? c : null;
+  };
+  // Recadre au carré et réduit l'image choisie (96 × 96, JPEG léger)
+  function preparerPhoto(fichier) {
+    return new Promise((ok, ko) => {
+      const url = URL.createObjectURL(fichier), img = new Image();
+      img.onload = () => {
+        const T = 96, c = document.createElement('canvas'); c.width = c.height = T;
+        const cote = Math.min(img.naturalWidth, img.naturalHeight);
+        c.getContext('2d').drawImage(img, (img.naturalWidth - cote) / 2, (img.naturalHeight - cote) / 2, cote, cote, 0, 0, T, T);
+        URL.revokeObjectURL(url);
+        let d = c.toDataURL('image/jpeg', 0.78);
+        if (d.length > 38000) d = c.toDataURL('image/jpeg', 0.5);
+        ok(d);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('image illisible')); };
+      img.src = url;
+    });
+  }
+  const avatar = (id, taille = 22) => photos[id] ? `<img class="avatar" src="${photos[id]}" width="${taille}" height="${taille}" alt="">` : '';
+
   // ================= ACCUEIL =================
   const fVille = $('#f-ville');
   [...M.VILLES].sort((a, b) => a.nom.localeCompare(b.nom)).forEach(v => fVille.add(new Option(v.nom, v.nom)));
@@ -33,6 +65,7 @@
     (() => { try { return JSON.parse(store.get('mlm-choix')) || {}; } catch (e) { return {}; } })());
   $('#f-nomville').value = choix.nomVille || '';
 
+  let maPhoto = store.get('mlm-photo') || '';
   // Camp
   function majCamp() { document.querySelectorAll('.camps button').forEach(b => b.classList.toggle('actif', b.dataset.camp === choix.camp)); }
   document.querySelectorAll('.camps button').forEach(b => b.onclick = () => { choix.camp = b.dataset.camp; majCamp(); });
@@ -57,7 +90,7 @@
     if (choix.lon !== null) {
       const [x, y] = M.proj(choix.lon, choix.lat);
       const nom = $('#f-nomville').value.trim() || 'Ma ville';
-      h += `<g class="repere" transform="translate(${x},${y})"><circle r="30" fill="${choix.couleur}" fill-opacity=".35" stroke="${choix.couleur}" stroke-width="5"/><text y="12" style="stroke:none;font-size:34px">${choix.embleme}</text><text y="-42">${esc(nom)}</text></g>`;
+      h += `<g class="repere" transform="translate(${x},${y})"><circle r="30" fill="${choix.couleur}" fill-opacity=".35" stroke="${choix.couleur}" stroke-width="5"/>${maPhoto ? `<clipPath id="mini-clip"><circle r="26"/></clipPath><image href="${maPhoto}" x="-26" y="-26" width="52" height="52" clip-path="url(#mini-clip)"/>` : `<text y="12" style="stroke:none;font-size:34px">${choix.embleme}</text>`}<text y="-42">${esc(nom)}</text></g>`;
     }
     $('#mini-carte').innerHTML = h;
   }
@@ -74,6 +107,17 @@
   };
   $('#f-nomville').oninput = dessinerMini;
   majPerso();
+  function majPhotoAccueil() {
+    $('#f-photo-apercu').innerHTML = maPhoto ? `<img src="${maPhoto}" alt="Photo de ta ville">` : '📷';
+    $('#f-photo-retirer').hidden = !maPhoto;
+  }
+  $('#f-photo').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { maPhoto = await preparerPhoto(f); store.set('mlm-photo', maPhoto); majPhotoAccueil(); dessinerMini(); }
+    catch (err) { $('#accueil-msg').textContent = 'Impossible de lire cette image, essaie une autre photo.'; }
+  };
+  $('#f-photo-retirer').onclick = () => { maPhoto = ''; store.del('mlm-photo'); majPhotoAccueil(); dessinerMini(); };
+  majPhotoAccueil();
   const params = new URLSearchParams(location.search);
   if (params.get('code')) { choisirMode('rejoindre'); $('#f-code').value = params.get('code').toUpperCase(); }
   const sauvegarde = (() => { try { return JSON.parse(store.get('mlm-partie')); } catch (e) { return null; } })();
@@ -97,7 +141,7 @@
     if (choix.lon === null) return msg('Touche la carte pour placer ta ville (ou choisis une vraie commune).');
     choix.nomVille = nomVille;
     store.set('mlm-nom', nom); store.set('mlm-choix', JSON.stringify(choix));
-    return { id: monId, nom, camp: choix.camp, couleur: choix.couleur, embleme: choix.embleme, ville: { nom: nomVille, lon: choix.lon, lat: choix.lat } };
+    return { id: monId, nom, camp: choix.camp, couleur: choix.couleur, embleme: choix.embleme, photo: maPhoto || null, ville: { nom: nomVille, lon: choix.lon, lat: choix.lat } };
   }
   function nouveauCode() {
     const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = '';
@@ -109,6 +153,7 @@
     const moi = infosJoueur(); if (!moi) return;
     const s = M.nouvellePartie({ code: nouveauCode(), duree: +$('#f-duree').value });
     M.ajouterJoueur(s, moi);
+    s.photos = {}; if (photoValide(moi.photo)) s.photos[moi.id] = moi.photo;
     const robots = ['Bernard', 'Josiane', 'Gérard', 'Monique', 'Patrick', 'Sylvie'];
     for (let i = 0; i < +$('#f-bots').value; i++) M.ajouterJoueur(s, { id: 'bot' + i, nom: robots[i] + ' 🤖', bot: true });
     lancerHote(s);
@@ -124,6 +169,8 @@
   // ================= HÔTE =================
   function lancerHote(s) {
     estHote = true; etat = s; recuA = performance.now();
+    s.photos = s.photos || {}; photos = s.photos;
+    const envoyerPhotos = () => hote.diffuser({ t: 'photos', p: s.photos });
     const peers = new Map(); // peerId -> joueurId
     $('#accueil-msg').textContent = 'Ouverture de la partie…';
     hote = R.heberger(s.code, {
@@ -140,11 +187,14 @@
           const nouveau = !s.joueurs[id];
           const j = M.ajouterJoueur(s, { id, nom: String(m.nom || ''), ville: m.ville, camp: m.camp, couleur: m.couleur, embleme: m.embleme });
           j.enLigne = true;
+          if (photoValide(m.photo)) s.photos[id] = m.photo;
+          envoyerPhotos();
           if (!nouveau) M.action(s, id, { type: 'chat', txt: '(est de retour)' });
           hote.envoyer(peer, { t: 'bienvenue', id });
-          hote.envoyer(peer, { t: 'etat', s });
+          hote.envoyer(peer, { t: 'etat', s: sansPhotos(s) });
         } else if (m.t === 'act') {
           const id = peers.get(peer); if (!id) return;
+          if (m.a && m.a.type === 'photo') { if (photoValide(m.a.data)) { s.photos[id] = m.a.data; envoyerPhotos(); hote.envoyer(peer, { t: 'res', r: { ok: true, msg: '📷 Nouvelle photo pour ta ville !' } }); } return; }
           if (m.a && m.a.type === 'demande') { const r = traiterDemande(id, m.a.txt); if (r) hote.envoyer(peer, { t: 'res', r }); return; }
           const r = M.action(s, id, m.a);
           if (r && r.msg) hote.envoyer(peer, { t: 'res', r });
@@ -161,7 +211,8 @@
       M.tick(s, Math.min((now - dernier) / 1000, 5));
       dernier = now;
       recuA = now;
-      if (++diff % 2 === 0) hote.diffuser({ t: 'etat', s });
+      if (++diff % 2 === 0) hote.diffuser({ t: 'etat', s: sansPhotos(s) });
+      if (diff % 40 === 0) envoyerPhotos(); // de temps en temps, au cas où un message se serait perdu
       if (++sauve % 20 === 0 || s.fini) store.set('mlm-partie', JSON.stringify({ s }));
       rendre();
     }, 250);
@@ -185,6 +236,7 @@
         if (m.t === 'bienvenue') monId = m.id;
         else if (m.t === 'etat') { etat = m.s; M.appliquerMods(etat); recuA = performance.now(); if (premiere) { premiere = false; afficherJeu(); } rendre(); }
         else if (m.t === 'res') toast(m.r.msg, !m.r.ok);
+        else if (m.t === 'photos' && m.p && typeof m.p === 'object') { photos = {}; for (const k in m.p) if (photoValide(m.p[k])) photos[k] = m.p[k]; photosModifiees = true; rendre(true); }
       },
     });
     setTimeout(() => { if (premiere && !R.LOCAL) $('#accueil-msg').textContent += ' (ça peut prendre quelques secondes)'; }, 4000);
@@ -215,6 +267,7 @@
   }
 
   function agir(a) {
+    if (a.type === 'photo') { if (estHote) { if (photoValide(a.data)) { etat.photos[monId] = a.data; photos = etat.photos; photosModifiees = true; hote.diffuser({ t: 'photos', p: etat.photos }); toast('📷 Nouvelle photo pour ta ville !'); } } else client.envoyer({ t: 'act', a }); return; }
     if (a.type === 'demande') { if (estHote) { const r = traiterDemande(monId, a.txt); if (r) toast(r.msg, !r.ok); } else client.envoyer({ t: 'act', a }); return; }
     if (estHote) { const r = M.action(etat, monId, a); if (r && r.msg) toast(r.msg, !r.ok); rendre(); }
     else client.envoyer({ t: 'act', a });
@@ -259,6 +312,17 @@
     const t = $('#ia-txt').value.trim(); if (!t) return;
     agir({ type: 'demande', txt: t }); $('#ia-txt').value = '';
   };
+
+  $('#panneau').addEventListener('change', async e => {
+    if (!e.target.matches('[data-photo-jeu]')) return;
+    const f = e.target.files[0]; if (!f) return;
+    try { const d = await preparerPhoto(f); store.set('mlm-photo', d); agir({ type: 'photo', data: d }); }
+    catch (err) { toast('Impossible de lire cette image.', true); }
+  });
+  // Ne pas redessiner l'onglet Ville pendant qu'on choisit une photo
+  let choixPhotoEnCours = false;
+  $('#panneau').addEventListener('click', e => { if (e.target.closest('.bouton-photo')) { choixPhotoEnCours = true; setTimeout(() => { choixPhotoEnCours = false; }, 15000); } }, true);
+  window.addEventListener('focus', () => setTimeout(() => { choixPhotoEnCours = false; }, 500));
 
   // Clics dans les panneaux (délégation, car le contenu est redessiné souvent)
   $('#panneau').addEventListener('click', e => {
@@ -307,7 +371,7 @@
       <polyline points="${pts(LOIRE)}" class="fleuve large"/><polyline points="${pts(MAYENNE_R)}" class="fleuve"/><polyline points="${pts(SARTHE_R)}" class="fleuve"/>
       ${DEPTS.map(([n, lo, la]) => { const [x, y] = proj(lo, la); return `<text x="${x}" y="${y}" class="dept">${n}</text>`; }).join('')}
       <text x="${proj(-2.45, 46.55)[0]}" y="${proj(-2.45, 46.55)[1]}" class="ocean">Océan Atlantique</text>
-      <g id="c-liens"></g><g id="c-villes"></g><g id="c-convois"></g>`;
+      <defs id="c-photos"></defs><g id="c-liens"></g><g id="c-villes"></g><g id="c-convois"></g>`;
     calqueVilles = svg.querySelector('#c-villes'); calqueConvois = svg.querySelector('#c-convois');
     window.Foule.init(svg, $('#foule'), proj);
     appliquerVB();
@@ -394,7 +458,13 @@
     let html = '';
     const t = tempsEstime();
     const zf = Math.max(0.35, Math.min(1, vb.w / VB0.w));
-    for (const id of etat.ordre) {
+    // motifs SVG des photos, refaits seulement quand elles changent
+    if (photosModifiees) {
+      photosModifiees = false;
+      $('#c-photos').innerHTML = etat.ordre.map((id, i) => photos[id] ? `<pattern id="ph-${i}" width="1" height="1" patternContentUnits="objectBoundingBox"><image href="${photos[id]}" width="1" height="1" preserveAspectRatio="xMidYMid slice"/></pattern>` : '').join('');
+    }
+    etat.ordre.forEach((id, i) => { if (photos[id] && !document.getElementById('ph-' + i)) photosModifiees = true; });
+    for (const [i, id] of etat.ordre.entries()) {
       const j = etat.joueurs[id], [x, y] = P(j.ville);
       const r = window.Foule.rayon(j);
       const moi = id === monId, cible = id === cibleAttaque;
@@ -406,6 +476,7 @@
         <text y="5" class="mairie">${j.embleme || '🏛️'}</text>
         <text y="${-r * 0.82 - 12}" class="nom" style="font-size:${17 * zf}px">${moi ? '⭐ ' : j.bot ? '🤖 ' : ''}${esc(j.ville.nom)} ${M.campDe(j).emoji}</text>
         <text y="${-r * 0.82 - 12 + 14 * zf}" class="sous" style="font-size:${12 * zf}px">${esc(j.nom)}</text>
+        ${photos[id] ? `<circle cy="${-r * 0.82 - 12 - 26 * zf}" r="${15 * zf}" fill="url(#ph-${i})" stroke="${j.couleur}" stroke-width="${3 * zf}" class="photo-ville"/>` : ''}
       </g>`;
     }
     calqueVilles.innerHTML = html;
@@ -450,6 +521,8 @@
     if (!moi) return;
     const net = M.revenu(moi) - M.entretien(moi);
     $('#h-pastille').style.background = moi.couleur;
+    if (photos[monId]) { $('#h-pastille').style.backgroundImage = `url(${photos[monId]})`; $('#h-pastille').classList.add('avec-photo'); }
+    else { $('#h-pastille').style.backgroundImage = ''; $('#h-pastille').classList.remove('avec-photo'); }
     $('#h-ville').textContent = moi.ville.nom;
     $('#h-nom').textContent = moi.nom;
     $('#h-argent').textContent = fmt(moi.argent);
@@ -476,7 +549,7 @@
 
     dessinerVilles();
     majBarreOutils();
-    if (onglet === 'ville') rendreVille(moi);
+    if (onglet === 'ville' && !choixPhotoEnCours) rendreVille(moi);
     else if (onglet === 'forces') rendreForces(moi);
     else if (onglet === 'attaque') rendreAttaque(moi);
     else if (onglet === 'classement' && document.activeElement !== $('#cle-ia')) rendreClassement();
@@ -485,7 +558,7 @@
 
     if (etat.fini && !rendre.finMontree) {
       rendre.finMontree = true;
-      $('#fin-classement').innerHTML = M.classement(etat).map((j, i) => `<li>${['🥇', '🥈', '🥉'][i] || ''} <b>${esc(j.nom)}</b> — ${esc(j.ville.nom)} : ${fmt(j.score)} pts</li>`).join('');
+      $('#fin-classement').innerHTML = M.classement(etat).map((j, i) => `<li>${['🥇', '🥈', '🥉'][i] || ''} ${avatar(j.id)} <b>${esc(j.nom)}</b> — ${esc(j.ville.nom)} : ${fmt(j.score)} pts</li>`).join('');
       $('#fin').hidden = false;
       if (estHote) store.del('mlm-partie');
     }
@@ -493,7 +566,8 @@
 
   function rendreVille(moi) {
     const C = M.campDe(moi);
-    let h = `<p class="petit">${moi.embleme || '🏛️'} <b>${esc(moi.ville.nom)}</b> · ville de <span class="camp-tag ${moi.camp}">${C.emoji} ${C.nom}</span></p><h3>💶 Impôts locaux</h3><div class="choix">`;
+    let h = `<div class="entete-ville">${avatar(monId, 48) || `<span class="photo-vide">${moi.embleme || '🏛️'}</span>`}<div><b>${esc(moi.ville.nom)}</b><br><span class="camp-tag ${moi.camp}">${C.emoji} ${C.nom}</span>
+      <label class="bouton-photo">📷 ${photos[monId] ? 'Changer la photo' : 'Ajouter une photo'}<input type="file" accept="image/*" data-photo-jeu hidden></label></div></div><h3>💶 Impôts locaux</h3><div class="choix">`;
     for (const k in M.IMPOTS) {
       const I = M.IMPOTS[k], hu = M.humeurImpots(moi, k);
       h += `<button data-act="impots" data-niveau="${k}" class="${moi.impots === k ? 'actif' : ''}">${I.nom}<small>×${I.mult} · humeur ${hu >= 0 ? '+' : ''}${hu}</small></button>`;
@@ -543,7 +617,7 @@
     for (const j of autres) {
       const km = Math.round(M.distanceKm(moi.ville, j.ville));
       const prot = (j.protege || 0) > t;
-      h += `<button data-act="cible" data-id="${esc(j.id)}" class="${cibleAttaque === j.id ? 'actif' : ''}"><i style="background:${j.couleur}"></i>${esc(j.ville.nom)} ${M.campDe(j).emoji}<small>${esc(j.nom)} · ${km} km · 🛡️≈${fmt(arrondir(M.puissanceDef(j)))}${prot ? ' · protégée' : ''}</small></button>`;
+      h += `<button data-act="cible" data-id="${esc(j.id)}" class="${cibleAttaque === j.id ? 'actif' : ''}">${avatar(j.id, 26) || `<i style="background:${j.couleur}"></i>`}${esc(j.ville.nom)} ${M.campDe(j).emoji}<small>${esc(j.nom)} · ${km} km · 🛡️≈${fmt(arrondir(M.puissanceDef(j)))}${prot ? ' · protégée' : ''}</small></button>`;
     }
     h += '</div>';
     const cible = etat.joueurs[cibleAttaque];
@@ -584,7 +658,7 @@
       <p class="petit">${nb.gauche} ville(s) de gauche, ${nb.droite} ville(s) de droite</p><h3>🏆 Classement des maires</h3><div class="liste">`;
     cl.forEach((j, i) => {
       h += `<div class="ligne${j.id === monId ? ' moi' : ''}"><div class="ico">${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'}</div>
-        <div class="txt"><b><i class="pastille" style="background:${j.couleur}"></i>${j.embleme || ''} ${esc(j.ville.nom)}</b> <span class="camp-tag ${j.camp || 'droite'}">${M.campDe(j).emoji} ${M.campDe(j).nom}</span> ${esc(j.nom)}${j.enLigne === false && !j.bot ? ' <small class="inline">(déconnecté)</small>' : ''}
+        <div class="txt"><b>${avatar(j.id) || `<i class="pastille" style="background:${j.couleur}"></i>`}${j.embleme || ''} ${esc(j.ville.nom)}</b> <span class="camp-tag ${j.camp || 'droite'}">${M.campDe(j).emoji} ${M.campDe(j).nom}</span> ${esc(j.nom)}${j.enLigne === false && !j.bot ? ' <small class="inline">(déconnecté)</small>' : ''}
         <small>👥 ${fmt(j.pop)} · ✅ ${j.stats.manifsGagnees} attaques repoussées · 🔥 ${j.stats.manifsPerdues} perdues · ⚔️ ${j.stats.victoires} victoires · 💰 ${fmt(j.stats.pille)} € pillés${(j.protege || 0) > t ? ' · 🛡️ protégée' : ''}</small></div>
         <div class="score">${fmt(j.score)}</div></div>`;
     });
