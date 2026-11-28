@@ -1,0 +1,669 @@
+// Moteur du jeu « Monsieur le Maire » : toutes les règles, sans affichage.
+// Tourne chez l'hôte de la partie (son navigateur fait office de serveur).
+(function (root) {
+  'use strict';
+
+  // Communes des Pays de la Loire
+  const VILLES = [
+    ['Nantes', -1.553, 47.218], ['Saint-Nazaire', -2.214, 47.273], ['La Baule', -2.39, 47.286], ['Pornic', -2.10, 47.115],
+    ['Ancenis', -1.177, 47.366], ['Châteaubriant', -1.376, 47.717], ['Clisson', -1.282, 47.087], ['Blain', -1.762, 47.476],
+    ['Angers', -0.554, 47.473], ['Cholet', -0.879, 47.06], ['Saumur', -0.077, 47.26], ['Segré', -0.872, 47.686],
+    ['Beaupréau', -1.0, 47.205], ['Doué-la-Fontaine', -0.275, 47.193], ['Le Mans', 0.199, 48.006], ['La Flèche', -0.075, 47.70],
+    ['Sablé-sur-Sarthe', -0.333, 47.84], ['Mamers', 0.37, 48.35], ['Saint-Calais', 0.745, 47.92], ['Laval', -0.77, 48.07],
+    ['Mayenne', -0.614, 48.30], ['Château-Gontier', -0.70, 47.83], ['Ernée', -0.93, 48.30], ['Évron', -0.40, 48.155],
+    ['La Roche-sur-Yon', -1.427, 46.67], ['Les Sables-d’Olonne', -1.783, 46.497], ['Challans', -1.878, 46.847],
+    ['Saint-Gilles-Croix-de-Vie', -1.94, 46.70], ['Les Herbiers', -1.013, 46.87], ['Fontenay-le-Comte', -0.806, 46.466],
+    ['Luçon', -1.165, 46.455], ['Montaigu', -1.31, 46.97], ['Noirmoutier', -2.25, 47.0],
+  ].map(([nom, lon, lat]) => ({ nom, lon, lat }));
+
+  // Bâtiments posés sur la grille de la ville. Pour tous sauf la mairie, le « niveau » = le nombre posé.
+  const BATIMENTS = {
+    mairie:       { nom: 'Mairie',             emoji: '🏛️', prix: 400, max: 6,  croissance: 1.6,  desc: '+15 % d’impôts par niveau, et la ville s’agrandit. Plus la mairie est grande, plus tu peux construire.' },
+    logements:    { nom: 'Logements',          emoji: '🏘️', prix: 120, max: 30, croissance: 1.16, parMairie: 5, desc: '+400 habitants possibles par immeuble.' },
+    commissariat: { nom: 'Commissariat',       emoji: '🚓', prix: 200, max: 6,  croissance: 1.6,  desc: 'Débloque CRS (1) et gendarmes mobiles (3). +10 % de défense chacun.' },
+    caserne:      { nom: 'Caserne',            emoji: '🪖', prix: 500, max: 6,  croissance: 1.6,  desc: 'Débloque soldats (1), paras (2), blindés (3) et Rafale (5).' },
+    fetes:        { nom: 'Salle des fêtes',    emoji: '🎉', prix: 250, max: 6,  croissance: 1.6,  desc: '+8 de bonne humeur chacune : moins de manifs, plus d’habitants.' },
+    barricades:   { nom: 'Barricades',         emoji: '🚧', prix: 300, max: 6,  croissance: 1.6,  desc: '+15 % de défense chacune.' },
+    cameras:      { nom: 'Vidéosurveillance',  emoji: '📹', prix: 350, max: 5,  croissance: 1.6,  desc: 'Manifs 8 % moins fortes chacune, et on les voit venir plus tôt.' },
+    ecole:        { nom: 'École privée',       emoji: '🏫', prix: 350, max: 6,  croissance: 1.5,  desc: '+3 de bonne humeur et +5 % d’impôts chacune (habitants mieux formés).' },
+    usine:        { nom: 'Usine',              emoji: '🏭', prix: 400, max: 8,  croissance: 1.4,  parMairie: 2, desc: '+8 % d’impôts chacune… mais ça pollue : −5 de bonne humeur.' },
+    stade:        { nom: 'Stade',              emoji: '🏟️', prix: 1500, max: 2, croissance: 2.5,  desc: '+8 de bonne humeur et +500 habitants possibles. Les supporters adorent !' },
+    parc:         { nom: 'Parc',               emoji: '🌳', prix: 80,  max: 10, croissance: 1.2,  parMairie: 2, desc: '+1 de bonne humeur par parc.' },
+  };
+  const PRIX_ROUTE = 15;
+  // Bâtiments qui prennent plusieurs cases (les autres cases pointent vers la case principale : « @x,y »)
+  const EMPRISE = { stade: 2 };
+  const casesDe = (type, x, y) => { const n = EMPRISE[type] || 1, l = []; for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) l.push([x + i, y + k]); return l; };
+
+  const UNITES = {
+    police:   { nom: 'Policier municipal', emoji: '👮', prix: 40,   atk: 1,  def: 2,  entretien: 0.15, req: null },
+    crs:      { nom: 'CRS',                emoji: '🛡️', prix: 120,  atk: 3,  def: 6,  entretien: 0.4,  req: ['commissariat', 1] },
+    gendarme: { nom: 'Gendarme mobile',    emoji: '🚔', prix: 220,  atk: 5,  def: 10, entretien: 0.7,  req: ['commissariat', 3] },
+    soldat:   { nom: 'Soldat',             emoji: '🎖️', prix: 180,  atk: 7,  def: 4,  entretien: 0.7,  req: ['caserne', 1] },
+    para:     { nom: 'Parachutiste',       emoji: '🪂', prix: 320,  atk: 12, def: 5,  entretien: 1.1,  req: ['caserne', 2] },
+    blinde:   { nom: 'Blindé',             emoji: '🚜', prix: 900,  atk: 30, def: 18, entretien: 3,    req: ['caserne', 3] },
+    rafale:   { nom: 'Rafale',             emoji: '✈️', prix: 3000, atk: 90, def: 6,  entretien: 8,    req: ['caserne', 5] },
+  };
+
+  const MANIFS = [
+    'Les étudiants bloquent la fac', 'Le black bloc casse des vitrines', 'Les zadistes plantent des tentes sur la place',
+    'La manif intersyndicale déboule', 'Les insoumis occupent la mairie', 'Les écolos s’enchaînent aux arbres',
+    'Une grève générale paralyse la ville', 'Les antifas descendent dans la rue', 'Un sit-in géant bloque le périph',
+    'Les bobos à trottinette bloquent le centre', 'Une AG permanente squatte la place de la République',
+  ];
+
+  // Chaque camp a ses propres noms, troupes et ennemis (les chiffres restent les mêmes : c'est équilibré).
+  const CAMPS = {
+    droite: {
+      nom: 'Droite', emoji: '🔵', ennemis: 'les gauchos', face: 'aux gauchos', de: 'des gauchos', menaces: null,
+      bat: {
+        commissariat: { nom: 'Commissariat', emoji: '🚓', desc: 'Débloque CRS (1) et gendarmes mobiles (3). +10 % de défense par niveau.' },
+        caserne: { nom: 'Caserne', emoji: '🪖', desc: 'Débloque soldats (1), paras (2), blindés (3) et Rafale (5).' },
+        cameras: { nom: 'Vidéosurveillance', emoji: '📹', desc: 'Manifs 8 % moins fortes par niveau, et on les voit venir plus tôt.' },
+      },
+      unites: {},
+      attaque: (a, c) => `⚔️ ${a.nom} (${a.ville.nom}) envoie ses troupes sur ${c.ville.nom} !`,
+      prime: 'de subvention de l’État',
+    },
+    gauche: {
+      nom: 'Gauche', emoji: '🌹', ennemis: 'les réacs', face: 'aux réacs', de: 'des réacs',
+      menaces: [
+        'Le préfet envoie les CRS évacuer la place', 'La manif des patrons bloque le centre', 'Les identitaires débarquent',
+        'Les chasseurs en colère envahissent la mairie', 'Les promoteurs veulent bétonner le parc', 'Un huissier vient saisir la Bourse du travail',
+        'Les bourgeois en SUV bloquent le périph', 'Le gouvernement dégaine un 49.3', 'Les anti-vélos manifestent contre les pistes cyclables',
+        'Les agriculteurs déversent du fumier devant la mairie', 'Une manif « Moins d’impôts pour les riches » déboule',
+      ],
+      bat: {
+        logements: { nom: 'Logements sociaux', emoji: '🏘️' },
+        commissariat: { nom: 'Bourse du travail', emoji: '✊', desc: 'Débloque syndicalistes (1) et cheminots grévistes (3). +10 % de défense chacune.' },
+        caserne: { nom: 'QG militant', emoji: '🏴', desc: 'Débloque étudiants (1), black bloc (2), camion sono (3) et montgolfière (5).' },
+        fetes: { nom: 'Fête populaire', emoji: '🎪' },
+        cameras: { nom: 'Radio libre', emoji: '📻', desc: 'Attaques de la droite 8 % moins fortes chacune, et on les voit venir plus tôt.' },
+        parc: { nom: 'Jardin partagé', emoji: '🌻' },
+        ecole: { nom: 'École publique', emoji: '🏫' },
+        usine: { nom: 'Coopérative ouvrière', emoji: '🏭', desc: '+8 % d’impôts chacune (autogérée !)… mais ça pollue : −5 de bonne humeur.' },
+        stade: { nom: 'Stade populaire', emoji: '🏟️' },
+      },
+      unites: {
+        police:   { nom: 'Militant associatif', emoji: '🙋' },
+        crs:      { nom: 'Syndicaliste', emoji: '📣' },
+        gendarme: { nom: 'Cheminot gréviste', emoji: '🚂' },
+        soldat:   { nom: 'Étudiant mobilisé', emoji: '🎓' },
+        para:     { nom: 'Black bloc', emoji: '🖤' },
+        blinde:   { nom: 'Camion sono', emoji: '🚚' },
+        rafale:   { nom: 'Montgolfière militante', emoji: '🎈' },
+      },
+      attaque: (a, c) => `✊ ${a.nom} (${a.ville.nom}) lance une occupation de ${c.ville.nom} !`,
+      prime: 'de dons solidaires',
+    },
+  };
+  const campDe = j => CAMPS[j.camp] || CAMPS.droite;
+  const infoBat = (j, k) => ({ ...BATIMENTS[k], ...(campDe(j).bat[k] || {}) });
+  const infoUnite = (j, k) => ({ ...UNITES[k], ...(campDe(j).unites[k] || {}) });
+  let menacesAjoutees = { gauche: [], droite: [] };
+  const menacesDe = j => (campDe(j).menaces || MANIFS).concat(menacesAjoutees[j.camp === 'gauche' ? 'gauche' : 'droite'] || []);
+  const BONUS_IDEOLOGIE = 1.2; // +20 % quand on attaque le camp d'en face
+  const EMBLEMES = ['🏛️', '🦁', '🐓', '⚓', '🌻', '🏰', '🍷', '🐟', '🌹', '✊', '🦅', '⚜️', '🐗', '🍀', '⭐', '🔥'];
+
+  const IMPOTS = {
+    bas:    { nom: 'Bas',    mult: 0.6, humeur: 15 },
+    normal: { nom: 'Normal', mult: 1,   humeur: 0 },
+    hauts:  { nom: 'Hauts',  mult: 1.5, humeur: -20 },
+  };
+
+  const COULEURS = ['#e63946', '#2a9d8f', '#f4a261', '#457b9d', '#9b5de5', '#f15bb5', '#00bbf9', '#80b918', '#ff8500', '#6d6875'];
+
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function distanceKm(a, b) {
+    const R = 6371, rad = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  function dureeTrajet(a, b) { return clamp(12 + distanceKm(a, b) / 5, 12, 40); }
+
+  function prixBatiment(type, niveau) { return Math.round(BATIMENTS[type].prix * Math.pow(BATIMENTS[type].croissance, niveau)); }
+  function maxBatiment(j, type) {
+    const B = BATIMENTS[type];
+    if (type === 'mairie') return B.max;
+    return Math.min(B.max, B.parMairie ? B.parMairie * j.bat.mairie + 2 : j.bat.mairie + 1);
+  }
+
+  // ----- La grille de la ville -----
+  const tailleGrille = j => 12 + 2 * j.bat.mairie;
+  const cle = (x, y) => x + ',' + y;
+  function nouvelleGrille() {
+    const n = 14, c = 7, cases = {};
+    for (let i = 0; i < n; i++) { cases[cle(i, c)] = 'route'; cases[cle(c, i)] = 'route'; }
+    cases[cle(c - 1, c - 1)] = 'mairie';
+    cases[cle(c + 1, c - 1)] = 'commissariat';
+    return { taille: n, cases };
+  }
+  function grilleDe(j) {
+    if (!j.grille) {
+      j.grille = nouvelleGrille();
+      // ancienne partie : on pose les bâtiments déjà construits
+      for (const k in j.bat) for (let i = (k === 'commissariat' ? 1 : 0); i < (k === 'mairie' ? 0 : j.bat[k]); i++) { const p = emplacementLibre(j); if (p) j.grille.cases[cle(p[0], p[1])] = k; }
+    }
+    // la ville s'agrandit avec la mairie (une rangée de plus tout autour)
+    while (j.grille.taille < tailleGrille(j)) {
+      const cases = {};
+      for (const k in j.grille.cases) {
+        const [x, y] = k.split(',').map(Number); let v = j.grille.cases[k];
+        if (v[0] === '@') { const [a, b] = v.slice(1).split(',').map(Number); v = '@' + cle(a + 1, b + 1); }
+        cases[cle(x + 1, y + 1)] = v;
+      }
+      j.grille = { taille: j.grille.taille + 2, cases };
+    }
+    return j.grille;
+  }
+  const dansGrille = (g, x, y) => x >= 0 && y >= 0 && x < g.taille && y < g.taille;
+  function auBordDuneRoute(g, x, y) {
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => g.cases[cle(x + dx, y + dy)] === 'route');
+  }
+  function emplacementLibre(j, pourRoute) {
+    const g = j.grille, libres = [];
+    for (let x = 0; x < g.taille; x++) for (let y = 0; y < g.taille; y++)
+      if (!g.cases[cle(x, y)] && auBordDuneRoute(g, x, y)) libres.push([x, y]);
+    if (!libres.length) return null;
+    // les robots construisent plutôt près du centre
+    const c = g.taille / 2;
+    libres.sort((a, b) => Math.hypot(a[0] - c, a[1] - c) - Math.hypot(b[0] - c, b[1] - c) + (Math.random() - 0.5) * (pourRoute ? 8 : 3));
+    return libres[0];
+  }
+  function emplacementLarge(j, type) {
+    const g = j.grille, ok = [];
+    for (let x = 0; x < g.taille; x++) for (let y = 0; y < g.taille; y++) {
+      const e = casesDe(type, x, y);
+      if (e.every(([p, q]) => dansGrille(g, p, q) && !g.cases[cle(p, q)]) && e.some(([p, q]) => auBordDuneRoute(g, p, q))) ok.push([x, y]);
+    }
+    return ok.length ? ok[Math.floor(Math.random() * ok.length)] : null;
+  }
+  function retirerUnBatiment(j, type) {
+    const g = grilleDe(j);
+    const cases = Object.keys(g.cases).filter(k => g.cases[k] === type);
+    if (cases.length) effacer(g, cases[Math.floor(Math.random() * cases.length)]);
+  }
+  function effacer(g, k) {
+    const type = g.cases[k]; if (!type) return;
+    if (type[0] === '@') return effacer(g, type.slice(1));
+    const [x, y] = k.split(',').map(Number);
+    for (const [a, b] of casesDe(type, x, y)) delete g.cases[cle(a, b)];
+  }
+
+  function nouvellePartie(opts) {
+    return {
+      v: 1,
+      code: opts.code,
+      duree: opts.duree || 30 * 60,   // secondes, 0 = sans fin
+      treve: opts.treve ?? 180,       // pas d'attaques entre joueurs au début
+      vitesse: opts.vitesse || 1,
+      t: 0,
+      fini: false,
+      joueurs: {},
+      ordre: [],
+      convois: [],
+      journal: [],
+      chat: [],
+      prochainId: 1,
+    };
+  }
+
+  function villeLibre(s, nom) { return !Object.values(s.joueurs).some(j => j.ville.nom === nom); }
+
+  // Contour de la région (lon, lat) : sert à dessiner la carte et à vérifier qu'une ville est bien dedans
+  const GEO = {
+    REGION: [[-1.07,48.56],[-0.85,48.5],[-0.6,48.47],[-0.45,48.51],[-0.2,48.54],[0.0,48.45],[0.3,48.48],[0.45,48.45],[0.75,48.3],[0.95,48.2],[0.9,48.1],[0.85,47.95],[0.75,47.75],[0.6,47.7],[0.38,47.6],[0.2,47.6],[0.15,47.45],[0.15,47.3],[0.18,47.22],[0.1,47.1],[-0.05,47.05],[-0.4,47.05],[-0.65,47.0],[-0.85,46.95],[-0.8,46.85],[-0.65,46.6],[-0.6,46.4],[-0.75,46.32],[-1.05,46.32],[-1.2,46.3],[-1.4,46.33],[-1.5,46.4],[-1.8,46.48],[-1.95,46.65],[-2.05,46.8],[-2.15,46.92],[-2.0,46.98],[-2.02,47.08],[-2.15,47.1],[-2.2,47.15],[-2.15,47.25],[-2.3,47.24],[-2.4,47.27],[-2.55,47.3],[-2.45,47.4],[-2.45,47.5],[-2.2,47.52],[-2.05,47.65],[-1.75,47.7],[-1.5,47.82],[-1.25,47.8],[-1.15,47.95],[-1.0,48.1],[-1.05,48.3]],
+    NOIRMOUTIER: [[-2.33,47.05],[-2.22,47.03],[-2.14,46.93],[-2.19,46.92],[-2.3,47.0]],
+    YEU: [[-2.4,46.73],[-2.33,46.74],[-2.28,46.7],[-2.35,46.68]],
+    LOIRE: [[-2.25,47.27],[-1.9,47.25],[-1.55,47.21],[-1.3,47.3],[-1.15,47.36],[-0.85,47.38],[-0.6,47.4],[-0.4,47.34],[-0.08,47.26],[0.2,47.23]],
+    MAYENNE: [[-0.55,47.45],[-0.62,47.6],[-0.7,47.83],[-0.77,48.07],[-0.62,48.3],[-0.6,48.5]],
+    SARTHE: [[-0.55,47.47],[-0.45,47.65],[-0.33,47.84],[0.0,47.95],[0.2,48.0],[0.15,48.2],[0.1,48.45]],
+    DEPTS: [['LOIRE-ATLANTIQUE', -1.85, 47.45], ['MAINE-ET-LOIRE', -0.45, 47.15], ['VENDÉE', -1.15, 46.62], ['MAYENNE', -0.55, 48.4], ['SARTHE', 0.45, 48.08]],
+  };
+  const proj = (lon, lat) => [(lon + 2.65) * 0.677 * 400 + 20, (48.62 - lat) * 400 + 20];
+  const projInverse = (x, y) => [(x - 20) / (0.677 * 400) - 2.65, 48.62 - (y - 20) / 400];
+  function dansPolygone(lon, lat, poly) {
+    let dedans = false;
+    for (let i = 0, k = poly.length - 1; i < poly.length; k = i++) {
+      const [xi, yi] = poly[i], [xk, yk] = poly[k];
+      if ((yi > lat) !== (yk > lat) && lon < (xk - xi) * (lat - yi) / (yk - yi) + xi) dedans = !dedans;
+    }
+    return dedans;
+  }
+  const dansRegion = (lon, lat) => [GEO.REGION, GEO.NOIRMOUTIER, GEO.YEU].some(p => dansPolygone(lon, lat, p));
+
+  function nettoyerNom(n, defaut) { return String(n || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) || defaut; }
+
+  function ajouterJoueur(s, { id, nom, ville, bot, camp, couleur, embleme }) {
+    if (s.joueurs[id]) { s.joueurs[id].nom = nettoyerNom(nom, s.joueurs[id].nom); return s.joueurs[id]; }
+    const prises = Object.values(s.joueurs).map(j => j.ville);
+    const loin = x => prises.length ? Math.min(...prises.map(p => distanceKm(p, x))) : 999;
+    let v = null;
+    if (ville && typeof ville === 'object' && isFinite(ville.lon) && isFinite(ville.lat) && dansRegion(+ville.lon, +ville.lat)) {
+      // Ville créée par le joueur : son nom, l'endroit choisi sur la carte (décalée si trop près d'une autre)
+      v = { nom: nettoyerNom(ville.nom, 'Ma ville'), lon: +ville.lon, lat: +ville.lat };
+      for (let essai = 0; essai < 40 && loin(v) < 12; essai++) {
+        const lon = v.lon + rnd(-0.15, 0.15), lat = v.lat + rnd(-0.1, 0.1);
+        if (dansRegion(lon, lat)) { v.lon = lon; v.lat = lat; }
+      }
+      if (loin(v) < 6) v = null;
+      else { let n = v.nom, i = 2; while (!villeLibre(s, n)) n = v.nom + ' ' + i++; v.nom = n; }
+    } else if (typeof ville === 'string') v = VILLES.find(x => x.nom === ville && villeLibre(s, x.nom) && loin(x) >= 6) || null;
+    if (!v) {
+      // la commune libre la plus éloignée des autres maires (avec un peu de hasard)
+      const libres = VILLES.filter(x => villeLibre(s, x.nom));
+      libres.sort((a, b) => loin(b) - loin(a));
+      v = libres[Math.floor(Math.random() * Math.min(4, libres.length))];
+      if (ville && ville.nom && villeLibre(s, nettoyerNom(ville.nom, ''))) v = { ...v, nom: nettoyerNom(ville.nom, v.nom) };
+    }
+    const couleursPrises = Object.values(s.joueurs).map(j => j.couleur);
+    if (!COULEURS.includes(couleur) || couleursPrises.includes(couleur)) couleur = COULEURS.find(c => !couleursPrises.includes(c)) || COULEURS[s.ordre.length % COULEURS.length];
+    const j = {
+      id, nom: nettoyerNom(nom, 'Maire'), bot: !!bot,
+      camp: camp === 'gauche' ? 'gauche' : camp === 'droite' ? 'droite' : (Math.random() < 0.5 ? 'gauche' : 'droite'),
+      embleme: EMBLEMES.includes(embleme) ? embleme : bot ? EMBLEMES[Math.floor(Math.random() * EMBLEMES.length)] : '🏛️',
+      ville: v, couleur,
+      argent: 600, pop: 1000, humeur: 60, impots: 'normal',
+      bat: { mairie: 1, logements: 0, commissariat: 1, caserne: 0, fetes: 0, barricades: 0, cameras: 0, parc: 0, ecole: 0, usine: 0, stade: 0 },
+      grille: nouvelleGrille(),
+      unites: { police: 4, crs: 0, gendarme: 0, soldat: 0, para: 0, blinde: 0, rafale: 0 },
+      prochaineManif: s.t + 75 + rnd(0, 20), manifAnnoncee: null,
+      stats: { manifsGagnees: 0, manifsPerdues: 0, victoires: 0, defaites: 0, pille: 0 },
+      enLigne: true,
+    };
+    s.joueurs[id] = j; s.ordre.push(id);
+    log(s, `🎗️ ${j.nom} est élu(e) maire de ${v.nom} (${CAMPS[j.camp].emoji} ${CAMPS[j.camp].nom}) !`, null);
+    return j;
+  }
+
+  function log(s, txt, pour) {
+    s.journal.push({ id: s.prochainId++, t: Math.round(s.t), txt, pour: pour || null });
+    if (s.journal.length > 120) s.journal.splice(0, s.journal.length - 120);
+  }
+
+  // ----- Contenu ajouté pendant la partie par l'IA -----
+  // Les bâtiments ajoutés ont des effets simples, bornés, qui s'additionnent.
+  function effetsAjouts(j) {
+    const e = { humeur: 0, impots: 0, habitants: 0, defense: 0, manifs: 0 };
+    for (const k in BATIMENTS) {
+      const B = BATIMENTS[k], n = j.bat[k] || 0;
+      if (!B.ia || !n) continue;
+      for (const f in e) e[f] += (B.effets[f] || 0) * n;
+    }
+    return e;
+  }
+  const couleurOk = (c, d) => /^#[0-9a-fA-F]{6}$/.test(c || '') ? c : d;
+  const texte = (t, n, d = '') => String(t || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n) || d;
+  const emojiOk = (e, d) => { const t = String(e || '').trim(); return t && [...t].length <= 4 && !/[A-Za-z0-9<>]/.test(t) ? t : d; };
+  const num = (v, a, b, d) => { v = Number(v); return isFinite(v) ? clamp(v, a, b) : d; };
+  const idDe = (prefixe, nom, exist) => { let base = prefixe + '_' + nom.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 20); let id = base, i = 2; while (exist[id]) id = base + '_' + i++; return id; };
+  const FORMES = ['maison', 'immeuble', 'hangar', 'tour', 'dome', 'tente', 'arbre'];
+
+  // Ajoute au jeu ce que l'IA a proposé, en bornant tous les chiffres (l'IA ne peut pas casser l'équilibre).
+  function ajouterContenu(s, prop, demandeurId) {
+    s.mods = s.mods || { batiments: {}, unites: {}, menaces: { gauche: [], droite: [] } };
+    const dem = s.joueurs[demandeurId], fait = [];
+    const campOk = c => (c === 'gauche' || c === 'droite') ? c : 'tous';
+    for (const b of (prop.batiments || []).slice(0, 3)) {
+      if (Object.keys(s.mods.batiments).length >= 25) break;
+      const nom = texte(b.nom, 24); if (!nom) continue;
+      const ef = b.effets || {};
+      const def = {
+        ia: true, nom, emoji: emojiOk(b.emoji, '🏢'), desc: texte(b.description, 140, 'Ajouté par l’IA.'),
+        prix: Math.round(num(b.prix, 50, 3000, 300)), max: Math.round(num(b.max, 1, 10, 3)), croissance: 1.4, camp: campOk(b.camp),
+        effets: { humeur: num(ef.humeur, -10, 12, 0), impots: num(ef.impots_pct, -10, 15, 0) / 100, habitants: Math.round(num(ef.habitants, 0, 1200, 0)), defense: num(ef.defense_pct, 0, 20, 0) / 100, manifs: num(ef.manifs_pct, -12, 0, 0) / 100 },
+        apparence: { forme: FORMES.includes((b.apparence || {}).forme) ? b.apparence.forme : 'hangar', mur: couleurOk((b.apparence || {}).couleur_mur, '#d9d4c7'), toit: couleurOk((b.apparence || {}).couleur_toit, '#8a8578'), hauteur: Math.round(num((b.apparence || {}).hauteur, 4, 30, 12)) },
+      };
+      // un bâtiment doit avoir un vrai prix : plus il est fort, plus il coûte
+      const force = Math.abs(def.effets.humeur) * 25 + def.effets.impots * 3000 + def.effets.habitants * 0.4 + def.effets.defense * 3000 + -def.effets.manifs * 3000;
+      def.prix = Math.max(def.prix, Math.round(force));
+      const id = idDe('ia', nom, BATIMENTS);
+      s.mods.batiments[id] = def; fait.push(`${def.emoji} ${nom}`);
+    }
+    for (const u of (prop.unites || []).slice(0, 3)) {
+      if (Object.keys(s.mods.unites).length >= 15) break;
+      const nom = texte(u.nom, 24); if (!nom) continue;
+      const atk = Math.round(num(u.attaque, 0, 80, 5)), def = Math.round(num(u.defense, 0, 50, 5));
+      const prixMin = Math.round((atk + def) * 18);
+      const req = ['commissariat', 'caserne'].includes(u.batiment_requis) ? [u.batiment_requis, Math.round(num(u.niveau_requis, 1, 5, 1))] : null;
+      const t = u.tenue || {};
+      const d = {
+        ia: true, nom, emoji: emojiOk(u.emoji, '🧑'), prix: Math.max(prixMin, Math.round(num(u.prix, 30, 4000, 200))), atk, def,
+        entretien: Math.round(Math.max(num(u.entretien, 0.1, 10, 1), (atk + def) * 0.045) * 100) / 100, req, camp: campOk(u.camp),
+        tenue: { habit: couleurOk(t.couleur_habit, '#6d6875'), jambes: couleurOk(t.couleur_jambes, '#334155'), casque: t.couleur_casque ? couleurOk(t.couleur_casque, null) : null, cap: 10, vitesse: 12 },
+      };
+      const id = idDe('iu', nom, UNITES);
+      s.mods.unites[id] = d; fait.push(`${d.emoji} ${nom}`);
+    }
+    for (const m of (prop.menaces || []).slice(0, 3)) {
+      const txt = texte(m.texte, 70); if (!txt) continue;
+      const camps = m.camp === 'gauche' || m.camp === 'droite' ? [m.camp] : ['gauche', 'droite'];
+      for (const c of camps) if (s.mods.menaces[c].length < 30) s.mods.menaces[c].push(txt);
+      fait.push(`📢 « ${txt} »`);
+    }
+    for (const e of (prop.evenements || []).slice(0, 2)) {
+      const titre = texte(e.titre, 80); if (!titre) continue;
+      const ef = e.effets || {};
+      const cibles = Object.values(s.joueurs).filter(j => e.cible === 'demandeur' ? j.id === demandeurId : e.cible === 'gauche' || e.cible === 'droite' ? j.camp === e.cible : true);
+      const ar = Math.round(num(ef.argent, -1500, 2000, 0)), hu = num(ef.humeur, -15, 15, 0), hab = Math.round(num(ef.habitants, -1500, 1500, 0));
+      for (const j of cibles) { j.argent += ar; j.humeur = clamp(j.humeur + hu, 0, 100); j.pop = Math.max(200, j.pop + hab); }
+      const det = [ar && `${ar > 0 ? '+' : ''}${ar} €`, hu && `${hu > 0 ? '+' : ''}${Math.round(hu)} humeur`, hab && `${hab > 0 ? '+' : ''}${hab} habitants`].filter(Boolean).join(', ');
+      log(s, `🎲 Événement : ${titre}${det ? ` (${det}, pour ${e.cible === 'demandeur' && dem ? dem.ville.nom : e.cible === 'gauche' ? 'les villes de gauche' : e.cible === 'droite' ? 'les villes de droite' : 'tout le monde'})` : ''}`, null);
+      fait.push(`🎲 ${titre}`);
+    }
+    appliquerMods(s);
+    return fait;
+  }
+  // Recopie le contenu ajouté dans les tables du jeu (chez l'hôte et chez chaque joueur)
+  function appliquerMods(s) {
+    if (!s || !s.mods) return;
+    menacesAjoutees = s.mods.menaces;
+    for (const k in s.mods.batiments) if (!BATIMENTS[k]) BATIMENTS[k] = s.mods.batiments[k];
+    for (const k in s.mods.unites) if (!UNITES[k]) UNITES[k] = s.mods.unites[k];
+  }
+  const autoriseCamp = (j, X) => !X.camp || X.camp === 'tous' || X.camp === (j.camp || 'droite');
+
+  function puissanceDef(j) {
+    let d = 0;
+    for (const k in UNITES) d += UNITES[k].def * (j.unites[k] || 0);
+    return d * (1 + 0.1 * j.bat.commissariat + 0.15 * j.bat.barricades + effetsAjouts(j).defense);
+  }
+  function puissanceAtk(unites) {
+    let a = 0;
+    for (const k in UNITES) a += UNITES[k].atk * (unites[k] || 0);
+    return a;
+  }
+  // À gauche on accepte mieux les impôts hauts, à droite on adore les impôts bas
+  function humeurImpots(j, niveau) {
+    const h = IMPOTS[niveau].humeur;
+    if (j.camp === 'gauche' && niveau === 'hauts') return -10;
+    if (j.camp !== 'gauche' && niveau === 'bas') return 22;
+    return h;
+  }
+  function revenu(j) {
+    return j.pop / 100 * IMPOTS[j.impots].mult * (0.5 + j.humeur / 100) * (1 + 0.15 * (j.bat.mairie - 1) + 0.05 * (j.bat.ecole || 0) + 0.08 * (j.bat.usine || 0) + effetsAjouts(j).impots);
+  }
+  function entretien(j) {
+    let e = 0;
+    for (const k in UNITES) e += UNITES[k].entretien * (j.unites[k] || 0);
+    return e;
+  }
+  function popMax(j) { return 1000 + 400 * j.bat.logements + 500 * (j.bat.stade || 0) + effetsAjouts(j).habitants; }
+  function score(j) {
+    let b = 0; for (const k in j.bat) b += j.bat[k];
+    return Math.round(j.pop / 10 + b * 25 + j.stats.victoires * 150 + j.stats.manifsGagnees * 40 + j.stats.pille / 20);
+  }
+  function forceManif(s, j) {
+    const min = s.t / 60;
+    const base = 14 + min * 9 + Math.pow(min, 1.5) * 1.6;
+    return base * (1 + (60 - j.humeur) / 80) * Math.max(0.3, 1 - 0.08 * j.bat.cameras + effetsAjouts(j).manifs) * (0.5 + j.pop / 4000);
+  }
+
+  // ----- Actions des joueurs -----
+  function action(s, id, a) {
+    const j = s.joueurs[id];
+    if (!j || s.fini || !a) return { ok: false, msg: 'Action impossible.' };
+    switch (a.type) {
+      case 'construire': {
+        if (!BATIMENTS[a.bat]) return { ok: false };
+        if (!autoriseCamp(j, BATIMENTS[a.bat])) return { ok: false, msg: 'Réservé à l’autre camp !' };
+        const B = infoBat(j, a.bat), g = grilleDe(j);
+        const niv = j.bat[a.bat] || 0;
+        if (niv >= B.max) return { ok: false, msg: 'Maximum atteint.' };
+        if (j.bat[a.bat] === undefined) j.bat[a.bat] = 0;
+        if (niv >= maxBatiment(j, a.bat)) return { ok: false, msg: 'Agrandis d’abord la mairie.' };
+        const p = prixBatiment(a.bat, niv);
+        if (j.argent < p) return { ok: false, msg: 'Pas assez d’argent.' };
+        if (a.bat !== 'mairie') {
+          const x = Math.floor(a.x), y = Math.floor(a.y);
+          const emprise = casesDe(a.bat, x, y);
+          if (!emprise.every(([p, q]) => dansGrille(g, p, q))) return { ok: false, msg: 'Hors de la ville.' };
+          if (emprise.some(([p, q]) => g.cases[cle(p, q)])) return { ok: false, msg: emprise.length > 1 ? `Il faut ${EMPRISE[a.bat]}×${EMPRISE[a.bat]} cases libres.` : 'Cette case est déjà prise.' };
+          if (!emprise.some(([p, q]) => auBordDuneRoute(g, p, q))) return { ok: false, msg: 'Il faut construire au bord d’une route.' };
+          emprise.forEach(([p, q], i) => { g.cases[cle(p, q)] = i ? '@' + cle(x, y) : a.bat; });
+        }
+        j.argent -= p; j.bat[a.bat] = niv + 1;
+        if (a.bat === 'mairie') { grilleDe(j); return { ok: true, msg: `${B.emoji} Mairie niveau ${j.bat.mairie} : la ville s’agrandit !` }; }
+        return { ok: true, msg: `${B.emoji} ${B.nom} construit(e) !` };
+      }
+      case 'route': {
+        const g = grilleDe(j), x = Math.floor(a.x), y = Math.floor(a.y);
+        if (!dansGrille(g, x, y) || g.cases[cle(x, y)]) return { ok: false, msg: 'Case déjà prise.' };
+        if (j.argent < PRIX_ROUTE) return { ok: false, msg: 'Pas assez d’argent.' };
+        j.argent -= PRIX_ROUTE; g.cases[cle(x, y)] = 'route';
+        return { ok: true };
+      }
+      case 'detruire': {
+        const g = grilleDe(j);
+        let k = cle(Math.floor(a.x), Math.floor(a.y));
+        if (g.cases[k] && g.cases[k][0] === '@') k = g.cases[k].slice(1);
+        const type = g.cases[k];
+        if (!type) return { ok: false };
+        if (type === 'mairie') return { ok: false, msg: 'On ne démolit pas la mairie !' };
+        effacer(g, k);
+        if (type !== 'route') j.bat[type] = Math.max(0, j.bat[type] - 1);
+        return { ok: true, msg: type === 'route' ? '' : `🚜 ${infoBat(j, type).nom} démoli(e).` };
+      }
+      case 'recruter': {
+        if (!UNITES[a.unite]) return { ok: false };
+        if (!autoriseCamp(j, UNITES[a.unite])) return { ok: false, msg: 'Réservé à l’autre camp !' };
+        const U = infoUnite(j, a.unite);
+        if (U.req && j.bat[U.req[0]] < U.req[1]) return { ok: false, msg: `Il faut ${U.req[1]} × ${infoBat(j, U.req[0]).nom}.` };
+        const n = clamp(Math.floor(a.n || 1), 1, 100);
+        const nb = Math.min(n, Math.floor(j.argent / U.prix));
+        if (nb < 1) return { ok: false, msg: 'Pas assez d’argent.' };
+        j.argent -= nb * U.prix; j.unites[a.unite] = (j.unites[a.unite] || 0) + nb;
+        return { ok: true, msg: `${U.emoji} +${nb} ${U.nom}` };
+      }
+      case 'impots': {
+        if (!IMPOTS[a.niveau]) return { ok: false };
+        j.impots = a.niveau; return { ok: true, msg: `Impôts : ${IMPOTS[a.niveau].nom}` };
+      }
+      case 'attaquer': {
+        const cible = s.joueurs[a.cible];
+        if (!cible || cible.id === id) return { ok: false, msg: 'Cible invalide.' };
+        if (s.t < s.treve) return { ok: false, msg: `Trêve républicaine encore ${Math.ceil(s.treve - s.t)} s.` };
+        if ((cible.protege || 0) > s.t) return { ok: false, msg: `${cible.ville.nom} vient d’être pillée : protégée encore ${Math.ceil(cible.protege - s.t)} s.` };
+        const envoi = {}; let total = 0;
+        for (const k in UNITES) {
+          const n = clamp(Math.floor((a.unites || {})[k] || 0), 0, j.unites[k]);
+          if (n > 0 && UNITES[k].atk > 0) { envoi[k] = n; total += n; }
+        }
+        if (!total) return { ok: false, msg: 'Choisis des troupes à envoyer.' };
+        for (const k in envoi) j.unites[k] -= envoi[k];
+        const km = distanceKm(j.ville, cible.ville);
+        const duree = dureeTrajet(j.ville, cible.ville);
+        s.convois.push({ id: s.prochainId++, de: id, vers: cible.id, unites: envoi, depart: s.t, arrivee: s.t + duree, retour: false });
+        log(s, campDe(j).attaque(j, cible), null);
+        return { ok: true, msg: `Troupes en route vers ${cible.ville.nom} (${Math.round(duree)} s).` };
+      }
+      case 'chat': {
+        const txt = String(a.txt || '').slice(0, 200).trim();
+        if (txt) { s.chat.push({ id: s.prochainId++, t: Math.round(s.t), de: j.nom, couleur: j.couleur, txt }); if (s.chat.length > 80) s.chat.shift(); }
+        return { ok: true };
+      }
+    }
+    return { ok: false };
+  }
+
+  function pertes(unites, fraction) {
+    const out = {};
+    for (const k in unites) {
+      const exact = unites[k] * clamp(fraction, 0, 1);
+      let n = Math.floor(exact); if (Math.random() < exact - n) n++;
+      out[k] = Math.min(unites[k], n);
+    }
+    return out;
+  }
+  function retirer(unites, p) { for (const k in p) unites[k] = Math.max(0, unites[k] - p[k]); }
+  function nbUnites(u) { let n = 0; for (const k in u) n += u[k]; return n; }
+
+  function manif(s, j) {
+    const force = forceManif(s, j) * rnd(0.85, 1.2);
+    const def = puissanceDef(j);
+    const titre = j.manifAnnoncee || menacesDe(j)[Math.floor(Math.random() * menacesDe(j).length)];
+    j.manifAnnoncee = null;
+    if (def >= force) {
+      const p = pertes(j.unites, 0.12 * force / Math.max(def, 1));
+      retirer(j.unites, p);
+      j.humeur = clamp(j.humeur + 4, 0, 100);
+      j.stats.manifsGagnees++;
+      const prime = Math.round(force * 2);
+      j.argent += prime;
+      log(s, `✅ ${j.ville.nom} : « ${titre} » — repoussé ! (force ${Math.round(force)} contre ${Math.round(def)}) +${prime} € ${campDe(j).prime}.`, j.id);
+      log(s, `✅ ${j.ville.nom} a tenu face ${campDe(j).face}.`, null);
+    } else {
+      const p = pertes(j.unites, 0.3);
+      retirer(j.unites, p);
+      const casse = Math.round(Math.min(j.argent, force * 4));
+      j.argent -= casse;
+      j.humeur = clamp(j.humeur - 10, 0, 100);
+      j.pop = Math.round(j.pop * 0.93);
+      j.stats.manifsPerdues++;
+      let detail = '';
+      if (force > def * 2) {
+        const bats = Object.keys(j.bat).filter(b => b !== 'mairie' && j.bat[b] > 0);
+        if (bats.length) { const b = bats[Math.floor(Math.random() * bats.length)]; j.bat[b]--; retirerUnBatiment(j, b); detail = ` ${infoBat(j, b).nom} détruit(e) !`; }
+      }
+      log(s, `🔥 ${j.ville.nom} : « ${titre} » — la ville est débordée ! (force ${Math.round(force)} contre ${Math.round(def)}) −${casse} € de casse, −7 % d’habitants.${detail}`, j.id);
+      log(s, `🔥 ${j.ville.nom} s’est fait déborder par ${campDe(j).ennemis} !`, null);
+    }
+    j.prochaineManif = s.t + rnd(50, 75);
+  }
+
+  function arriveeConvoi(s, c) {
+    const att = s.joueurs[c.de], def = s.joueurs[c.vers];
+    if (!att || !def) return;
+    if (c.retour) {
+      for (const k in c.unites) att.unites[k] += c.unites[k];
+      if (c.butin) { att.argent += c.butin; }
+      log(s, `🏠 Les troupes de ${att.ville.nom} sont rentrées${c.butin ? ` avec ${c.butin} € de butin` : ''}.`, att.id);
+      return;
+    }
+    const A = puissanceAtk(c.unites) * (att.camp !== def.camp ? BONUS_IDEOLOGIE : 1) * rnd(0.9, 1.1);
+    const D = puissanceDef(def) * rnd(0.9, 1.1);
+    let survivants;
+    if (A > D) {
+      const pa = pertes(c.unites, 0.5 * D / A); survivants = { ...c.unites }; retirer(survivants, pa);
+      const pd = pertes(def.unites, 0.6); retirer(def.unites, pd);
+      const butin = Math.round(Math.min(def.argent * 0.3, 4000));
+      def.argent -= butin;
+      def.humeur = clamp(def.humeur - 8, 0, 100);
+      att.stats.victoires++; att.stats.pille += butin; def.stats.defaites++;
+      def.protege = s.t + 90;
+      log(s, `🏴 ${att.nom} a pris ${def.ville.nom} ! (${Math.round(A)} contre ${Math.round(D)}) ${butin} € pillés.`, null);
+      s.convois.push({ id: s.prochainId++, de: att.id, vers: def.id, unites: survivants, depart: s.t, arrivee: s.t + (c.arrivee - c.depart), retour: true, butin });
+    } else {
+      const pa = pertes(c.unites, 0.65); survivants = { ...c.unites }; retirer(survivants, pa);
+      const pd = pertes(def.unites, 0.3 * A / Math.max(D, 1)); retirer(def.unites, pd);
+      def.stats.victoires++; att.stats.defaites++;
+      def.humeur = clamp(def.humeur + 3, 0, 100);
+      log(s, `🛡️ ${def.ville.nom} a repoussé l’attaque de ${att.ville.nom} ! (${Math.round(A)} contre ${Math.round(D)})`, null);
+      if (nbUnites(survivants)) s.convois.push({ id: s.prochainId++, de: att.id, vers: def.id, unites: survivants, depart: s.t, arrivee: s.t + (c.arrivee - c.depart), retour: true, butin: 0 });
+    }
+  }
+
+  // ----- Robots (maires gérés par l'ordinateur) -----
+  function cerveauBot(s, j) {
+    const faire = a => action(s, j.id, a);
+    const prochaine = forceManif(s, j) * 1.35;
+    if (j.humeur < 35 && j.impots !== 'bas') faire({ type: 'impots', niveau: 'bas' });
+    else if (j.humeur > 70 && j.impots !== 'hauts') faire({ type: 'impots', niveau: 'hauts' });
+    else if (j.humeur >= 40 && j.humeur <= 65 && j.impots !== 'normal') faire({ type: 'impots', niveau: 'normal' });
+    if (puissanceDef(j) < prochaine) {
+      const choix = ['gendarme', 'crs', 'police'].find(u => !UNITES[u].req || j.bat[UNITES[u].req[0]] >= UNITES[u].req[1]);
+      faire({ type: 'recruter', unite: choix, n: 3 });
+      return;
+    }
+    const g = grilleDe(j);
+    let nbLibres = 0;
+    for (let x = 0; x < g.taille; x++) for (let y = 0; y < g.taille; y++) if (!g.cases[cle(x, y)] && auBordDuneRoute(g, x, y)) nbLibres++;
+    if (nbLibres < 4 && j.argent > PRIX_ROUTE * 3) { const p = emplacementLibre(j, true); if (p) faire({ type: 'route', x: p[0], y: p[1] }); }
+    const prio = ['logements', 'mairie', 'logements', 'usine', 'commissariat', 'ecole', 'fetes', 'parc', 'caserne', 'logements', 'stade', 'barricades', 'cameras', 'logements'];
+    for (const b of prio) {
+      if ((j.bat[b] || 0) < maxBatiment(j, b) && j.argent > prixBatiment(b, j.bat[b] || 0) * 1.2) {
+        const p = b === 'mairie' ? [0, 0] : EMPRISE[b] ? emplacementLarge(j, b) : emplacementLibre(j);
+        if (p && faire({ type: 'construire', bat: b, x: p[0], y: p[1] }).ok) return;
+      }
+    }
+    if (j.bat.caserne >= 1 && j.argent > 800) {
+      const u = j.bat.caserne >= 3 && j.argent > 1500 ? 'blinde' : j.bat.caserne >= 2 ? 'para' : 'soldat';
+      faire({ type: 'recruter', unite: u, n: 2 });
+    }
+    // Trop d'argent qui dort : on recrute les meilleures troupes disponibles
+    if (j.argent > 2500) {
+      const u = ['rafale', 'blinde', 'para', 'gendarme', 'soldat', 'crs', 'police'].find(k => !UNITES[k].req || j.bat[UNITES[k].req[0]] >= UNITES[k].req[1]);
+      if (u) faire({ type: 'recruter', unite: u, n: Math.max(1, Math.floor((j.argent - 1500) / UNITES[u].prix)) });
+    }
+    // Attaque opportuniste
+    if (s.t > s.treve && Math.random() < 0.15) {
+      const envoi = {}; for (const k of ['soldat', 'para', 'blinde', 'rafale']) envoi[k] = j.unites[k];
+      const atk = puissanceAtk(envoi);
+      if (atk > 30 && !s.convois.some(c => c.de === j.id)) {
+        const cibles = Object.values(s.joueurs).filter(x => x.id !== j.id && !((x.protege || 0) > s.t) && puissanceDef(x) * 1.3 < atk);
+        if (cibles.length) {
+          cibles.sort((a, b) => (a.camp === j.camp) - (b.camp === j.camp) || distanceKm(j.ville, a.ville) - distanceKm(j.ville, b.ville));
+          faire({ type: 'attaquer', cible: cibles[0].id, unites: envoi });
+        }
+      }
+    }
+  }
+
+  // ----- Avance le temps de dt secondes -----
+  function tick(s, dt) {
+    appliquerMods(s);
+    if (s.fini) return;
+    dt *= s.vitesse;
+    s.t += dt;
+    for (const id of s.ordre) {
+      const j = s.joueurs[id];
+      j.argent += (revenu(j) - entretien(j)) * dt;
+      if (j.argent < 0) {
+        // Plus d'argent : des agents démissionnent
+        const k = ['rafale', 'blinde', 'para', 'soldat', 'gendarme', 'crs', 'police'].find(u => j.unites[u] > 0);
+        if (k && Math.random() < dt * 0.5) { j.unites[k]--; log(s, `💸 Caisses vides : un(e) ${infoUnite(j, k).nom} démissionne.`, j.id); }
+        j.argent = Math.max(j.argent, -200);
+      }
+      grilleDe(j);
+      const cible = clamp(55 + 8 * j.bat.fetes + (j.bat.parc || 0) + 3 * (j.bat.ecole || 0) - 5 * (j.bat.usine || 0) + 8 * (j.bat.stade || 0) + effetsAjouts(j).humeur + humeurImpots(j, j.impots), 0, 100);
+      j.humeur += (cible - j.humeur) * 0.02 * dt;
+      const max = popMax(j);
+      if (j.pop < max) j.pop += (max - j.pop) * 0.012 * dt * clamp(j.humeur / 60, 0.1, 1.5);
+      if (j.humeur < 30) j.pop -= j.pop * 0.004 * dt;
+      if (j.pop > max) j.pop -= (j.pop - max) * 0.05 * dt;
+      j.pop = Math.max(200, j.pop);
+      const preavis = 12 + 5 * j.bat.cameras;
+      if (!j.manifAnnoncee && s.t >= j.prochaineManif - preavis) {
+        j.manifAnnoncee = menacesDe(j)[Math.floor(Math.random() * menacesDe(j).length)];
+        log(s, `📢 Alerte à ${j.ville.nom} : « ${j.manifAnnoncee} » arrive dans ${Math.round(j.prochaineManif - s.t)} s (force estimée ≈ ${Math.round(forceManif(s, j))}).`, j.id);
+      }
+      if (s.t >= j.prochaineManif) manif(s, j);
+      if (j.bot) { j._botT = (j._botT || 0) + dt; if (j._botT > 3) { j._botT = 0; cerveauBot(s, j); } }
+    }
+    const arrives = s.convois.filter(c => s.t >= c.arrivee);
+    s.convois = s.convois.filter(c => s.t < c.arrivee);
+    for (const c of arrives) arriveeConvoi(s, c);
+    if (s.duree && s.t >= s.duree) {
+      s.fini = true;
+      const cl = classement(s);
+      log(s, `🏆 Fin du mandat ! ${cl[0].nom} (${cl[0].ville.nom}) remporte la partie avec ${cl[0].score} points.`, null);
+    }
+  }
+
+  function classement(s) {
+    return s.ordre.map(id => ({ ...s.joueurs[id], score: score(s.joueurs[id]) })).sort((a, b) => b.score - a.score);
+  }
+
+  const api = {
+    VILLES, BATIMENTS, UNITES, IMPOTS, MANIFS, CAMPS, EMBLEMES, COULEURS, GEO, BONUS_IDEOLOGIE,
+    proj, projInverse, ajouterContenu, appliquerMods, autoriseCamp, effetsAjouts, dansRegion, campDe, infoBat, infoUnite, humeurImpots,
+    nouvellePartie, ajouterJoueur, action, tick, classement,
+    puissanceDef, puissanceAtk, revenu, entretien, popMax, score, forceManif, prixBatiment, maxBatiment, distanceKm, dureeTrajet, grilleDe, auBordDuneRoute, cle, PRIX_ROUTE, EMPRISE, casesDe,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.Moteur = api;
+})(typeof window !== 'undefined' ? window : globalThis);
