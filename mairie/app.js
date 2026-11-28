@@ -28,7 +28,51 @@
   const fVille = $('#f-ville');
   [...M.VILLES].sort((a, b) => a.nom.localeCompare(b.nom)).forEach(v => fVille.add(new Option(v.nom, v.nom)));
   $('#f-nom').value = store.get('mlm-nom') || '';
-  fVille.value = M.VILLES.some(v => v.nom === store.get('mlm-ville')) ? store.get('mlm-ville') : 'Nantes';
+  const choix = Object.assign({ camp: null, lon: null, lat: null, couleur: M.COULEURS[Math.floor(Math.random() * M.COULEURS.length)], embleme: '🏛️' },
+    (() => { try { return JSON.parse(store.get('mlm-choix')) || {}; } catch (e) { return {}; } })());
+  $('#f-nomville').value = choix.nomVille || '';
+
+  // Camp
+  function majCamp() { document.querySelectorAll('.camps button').forEach(b => b.classList.toggle('actif', b.dataset.camp === choix.camp)); }
+  document.querySelectorAll('.camps button').forEach(b => b.onclick = () => { choix.camp = b.dataset.camp; majCamp(); });
+  majCamp();
+  // Couleur et emblème
+  $('#f-couleurs').innerHTML = M.COULEURS.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="Couleur ${c}"></button>`).join('');
+  $('#f-emblemes').innerHTML = M.EMBLEMES.map(e => `<button type="button" data-e="${e}">${e}</button>`).join('');
+  function majPerso() {
+    document.querySelectorAll('#f-couleurs button').forEach(b => b.classList.toggle('actif', b.dataset.c === choix.couleur));
+    document.querySelectorAll('#f-emblemes button').forEach(b => b.classList.toggle('actif', b.dataset.e === choix.embleme));
+    dessinerMini();
+  }
+  $('#f-couleurs').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { choix.couleur = b.dataset.c; majPerso(); } };
+  $('#f-emblemes').onclick = e => { const b = e.target.closest('[data-e]'); if (b) { choix.embleme = b.dataset.e; majPerso(); } };
+  // Mini-carte pour placer sa ville
+  const ptsGeo = l => l.map(([a, b]) => M.proj(a, b).map(n => n.toFixed(1)).join(',')).join(' ');
+  function dessinerMini() {
+    let h = `<polygon points="${ptsGeo(M.GEO.REGION)}" class="terre" stroke="#7d8a5a" stroke-width="4"/><polygon points="${ptsGeo(M.GEO.NOIRMOUTIER)}" class="terre"/><polygon points="${ptsGeo(M.GEO.YEU)}" class="terre"/>
+      <polyline points="${ptsGeo(M.GEO.LOIRE)}" fill="none" stroke="#7fb9e0" stroke-width="8"/>`;
+    for (const v of M.VILLES) { const [x, y] = M.proj(v.lon, v.lat); h += `<circle cx="${x}" cy="${y}" r="6" class="commune"/>`; }
+    for (const [n, lo, la] of M.GEO.DEPTS) { const [x, y] = M.proj(lo, la); h += `<text x="${x}" y="${y}" font-size="26" font-weight="800" fill="#5f6f3a" opacity=".3" text-anchor="middle">${n}</text>`; }
+    if (choix.lon !== null) {
+      const [x, y] = M.proj(choix.lon, choix.lat);
+      const nom = $('#f-nomville').value.trim() || 'Ma ville';
+      h += `<g class="repere" transform="translate(${x},${y})"><circle r="30" fill="${choix.couleur}" fill-opacity=".35" stroke="${choix.couleur}" stroke-width="5"/><text y="12" style="stroke:none;font-size:34px">${choix.embleme}</text><text y="-42">${esc(nom)}</text></g>`;
+    }
+    $('#mini-carte').innerHTML = h;
+  }
+  $('#mini-carte').addEventListener('click', e => {
+    const m = $('#mini-carte').getScreenCTM().inverse();
+    const [lon, lat] = M.projInverse(m.a * e.clientX + m.e, m.d * e.clientY + m.f);
+    if (!M.dansRegion(lon, lat)) { $('#accueil-msg').textContent = 'Ta ville doit être dans les Pays de la Loire (pas dans l’océan !).'; return; }
+    $('#accueil-msg').textContent = '';
+    choix.lon = lon; choix.lat = lat; fVille.value = ''; dessinerMini();
+  });
+  fVille.onchange = () => {
+    const v = M.VILLES.find(x => x.nom === fVille.value); if (!v) return;
+    choix.lon = v.lon; choix.lat = v.lat; $('#f-nomville').value = v.nom; dessinerMini();
+  };
+  $('#f-nomville').oninput = dessinerMini;
+  majPerso();
   const params = new URLSearchParams(location.search);
   if (params.get('code')) { choisirMode('rejoindre'); $('#f-code').value = params.get('code').toUpperCase(); }
   const sauvegarde = (() => { try { return JSON.parse(store.get('mlm-partie')); } catch (e) { return null; } })();
@@ -43,10 +87,16 @@
     $('#mode-creer').hidden = m !== 'creer'; $('#mode-rejoindre').hidden = m !== 'rejoindre';
   }
   function infosJoueur() {
+    const msg = t => { $('#accueil-msg').textContent = t; return null; };
     const nom = $('#f-nom').value.trim();
-    if (!nom) { $('#accueil-msg').textContent = 'Entre ton nom de maire.'; $('#f-nom').focus(); return null; }
-    store.set('mlm-nom', nom); store.set('mlm-ville', fVille.value);
-    return { id: monId, nom, ville: fVille.value };
+    if (!nom) { $('#f-nom').focus(); return msg('Entre ton nom de maire.'); }
+    const nomVille = $('#f-nomville').value.trim();
+    if (!nomVille) { $('#f-nomville').focus(); return msg('Donne un nom à ta ville.'); }
+    if (!choix.camp) return msg('Choisis ton camp : gauche ou droite.');
+    if (choix.lon === null) return msg('Touche la carte pour placer ta ville (ou choisis une vraie commune).');
+    choix.nomVille = nomVille;
+    store.set('mlm-nom', nom); store.set('mlm-choix', JSON.stringify(choix));
+    return { id: monId, nom, camp: choix.camp, couleur: choix.couleur, embleme: choix.embleme, ville: { nom: nomVille, lon: choix.lon, lat: choix.lat } };
   }
   function nouveauCode() {
     const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = '';
@@ -87,7 +137,7 @@
           }
           peers.set(peer, id);
           const nouveau = !s.joueurs[id];
-          const j = M.ajouterJoueur(s, { id, nom: String(m.nom || ''), ville: String(m.ville || '') });
+          const j = M.ajouterJoueur(s, { id, nom: String(m.nom || ''), ville: m.ville, camp: m.camp, couleur: m.couleur, embleme: m.embleme });
           j.enLigne = true;
           if (!nouveau) M.action(s, id, { type: 'chat', txt: '(est de retour)' });
           hote.envoyer(peer, { t: 'bienvenue', id });
@@ -203,14 +253,8 @@
   });
 
   // ---------- Carte des Pays de la Loire ----------
-  const REGION = [[-1.07,48.56],[-0.85,48.5],[-0.6,48.47],[-0.45,48.51],[-0.2,48.54],[0.0,48.45],[0.3,48.48],[0.45,48.45],[0.75,48.3],[0.95,48.2],[0.9,48.1],[0.85,47.95],[0.75,47.75],[0.6,47.7],[0.38,47.6],[0.2,47.6],[0.15,47.45],[0.15,47.3],[0.18,47.22],[0.1,47.1],[-0.05,47.05],[-0.4,47.05],[-0.65,47.0],[-0.85,46.95],[-0.8,46.85],[-0.65,46.6],[-0.6,46.4],[-0.75,46.32],[-1.05,46.32],[-1.2,46.3],[-1.4,46.33],[-1.5,46.4],[-1.8,46.48],[-1.95,46.65],[-2.05,46.8],[-2.15,46.92],[-2.0,46.98],[-2.02,47.08],[-2.15,47.1],[-2.2,47.15],[-2.15,47.25],[-2.3,47.24],[-2.4,47.27],[-2.55,47.3],[-2.45,47.4],[-2.45,47.5],[-2.2,47.52],[-2.05,47.65],[-1.75,47.7],[-1.5,47.82],[-1.25,47.8],[-1.15,47.95],[-1.0,48.1],[-1.05,48.3]];
-  const NOIRMOUTIER = [[-2.33,47.05],[-2.22,47.03],[-2.14,46.93],[-2.19,46.92],[-2.3,47.0]];
-  const YEU = [[-2.4,46.73],[-2.33,46.74],[-2.28,46.7],[-2.35,46.68]];
-  const LOIRE = [[-2.25,47.27],[-1.9,47.25],[-1.55,47.21],[-1.3,47.3],[-1.15,47.36],[-0.85,47.38],[-0.6,47.4],[-0.4,47.34],[-0.08,47.26],[0.2,47.23]];
-  const MAYENNE_R = [[-0.55,47.45],[-0.62,47.6],[-0.7,47.83],[-0.77,48.07],[-0.62,48.3],[-0.6,48.5]];
-  const SARTHE_R = [[-0.55,47.47],[-0.45,47.65],[-0.33,47.84],[0.0,47.95],[0.2,48.0],[0.15,48.2],[0.1,48.45]];
-  const DEPTS = [['LOIRE-ATLANTIQUE', -1.85, 47.45], ['MAINE-ET-LOIRE', -0.45, 47.15], ['VENDÉE', -1.15, 46.62], ['MAYENNE', -0.55, 48.4], ['SARTHE', 0.45, 48.08]];
-  const proj = (lon, lat) => [(lon + 2.65) * 0.677 * 400 + 20, (48.62 - lat) * 400 + 20];
+  const { REGION, NOIRMOUTIER, YEU, LOIRE, DEPTS } = M.GEO, MAYENNE_R = M.GEO.MAYENNE, SARTHE_R = M.GEO.SARTHE;
+  const proj = M.proj;
   const P = v => proj(v.lon, v.lat);
   const VB0 = { x: 0, y: 0, w: 1020, h: 990 };
   let vb = { ...VB0 }, vbCible = { ...VB0 }, zoomMaVille = false;
@@ -279,8 +323,8 @@
         <ellipse rx="${r + 6}" ry="${(r + 6) * 0.82}" fill="${j.couleur}" class="zone"/>
         ${cible ? `<ellipse rx="${r + 14}" ry="${(r + 14) * 0.82}" class="viseur"/>` : ''}
         ${prot ? `<ellipse rx="${r + 10}" ry="${(r + 10) * 0.82}" class="bouclier"/>` : ''}
-        <text y="4" class="mairie">🏛️</text>
-        <text y="${-r * 0.82 - 12}" class="nom" style="font-size:${17 * zf}px">${moi ? '⭐ ' : j.bot ? '🤖 ' : ''}${esc(j.ville.nom)}</text>
+        <text y="5" class="mairie">${j.embleme || '🏛️'}</text>
+        <text y="${-r * 0.82 - 12}" class="nom" style="font-size:${17 * zf}px">${moi ? '⭐ ' : j.bot ? '🤖 ' : ''}${esc(j.ville.nom)} ${M.campDe(j).emoji}</text>
         <text y="${-r * 0.82 - 12 + 14 * zf}" class="sous" style="font-size:${12 * zf}px">${esc(j.nom)}</text>
       </g>`;
     }
@@ -366,14 +410,15 @@
   }
 
   function rendreVille(moi) {
-    let h = `<h3>💶 Impôts locaux</h3><div class="choix">`;
+    const C = M.campDe(moi);
+    let h = `<p class="petit">${moi.embleme || '🏛️'} <b>${esc(moi.ville.nom)}</b> · ville de <span class="camp-tag ${moi.camp}">${C.emoji} ${C.nom}</span></p><h3>💶 Impôts locaux</h3><div class="choix">`;
     for (const k in M.IMPOTS) {
-      const I = M.IMPOTS[k];
-      h += `<button data-act="impots" data-niveau="${k}" class="${moi.impots === k ? 'actif' : ''}">${I.nom}<small>×${I.mult} · humeur ${I.humeur >= 0 ? '+' : ''}${I.humeur}</small></button>`;
+      const I = M.IMPOTS[k], hu = M.humeurImpots(moi, k);
+      h += `<button data-act="impots" data-niveau="${k}" class="${moi.impots === k ? 'actif' : ''}">${I.nom}<small>×${I.mult} · humeur ${hu >= 0 ? '+' : ''}${hu}</small></button>`;
     }
     h += `</div><p class="petit">Revenus ${M.revenu(moi).toFixed(1)} €/s − entretien des troupes ${M.entretien(moi).toFixed(1)} €/s</p><h3>🏗️ Bâtiments</h3><div class="liste">`;
     for (const k in M.BATIMENTS) {
-      const B = M.BATIMENTS[k], n = moi.bat[k], p = M.prixBatiment(k, n);
+      const B = M.infoBat(moi, k), n = moi.bat[k], p = M.prixBatiment(k, n);
       const max = n >= B.max, bloque = k !== 'mairie' && n + 1 > moi.bat.mairie + 1;
       h += `<div class="ligne"><div class="ico">${B.emoji}</div><div class="txt"><b>${B.nom}</b> <span class="niv">niv. ${n}</span><small>${B.desc}</small></div>
         <button data-act="construire" data-bat="${k}" ${max || bloque || moi.argent < p ? 'disabled' : ''}>${max ? 'Max' : bloque ? '🔒 Mairie' : (n ? '⬆️ ' : '🔨 ') + fmt(p) + ' €'}</button></div>`;
@@ -382,23 +427,23 @@
   }
 
   function rendreForces(moi) {
-    let h = `<p class="petit">Défense totale : <b>${fmt(M.puissanceDef(moi))}</b> (bonus commissariat + barricades : +${Math.round((0.1 * moi.bat.commissariat + 0.15 * moi.bat.barricades) * 100)} %). Prochaine manif : force ≈ ${fmt(M.forceManif(etat, moi))}.</p><div class="liste">`;
+    let h = `<p class="petit">Défense totale : <b>${fmt(M.puissanceDef(moi))}</b> (bonus ${M.infoBat(moi, 'commissariat').nom.toLowerCase()} + barricades : +${Math.round((0.1 * moi.bat.commissariat + 0.15 * moi.bat.barricades) * 100)} %). Prochaine attaque ${M.campDe(moi).de} : force ≈ ${fmt(M.forceManif(etat, moi))}.</p><div class="liste">`;
     for (const k in M.UNITES) {
-      const U = M.UNITES[k];
+      const U = M.infoUnite(moi, k);
       const ok = !U.req || moi.bat[U.req[0]] >= U.req[1];
       h += `<div class="ligne${ok ? '' : ' verrou'}"><div class="ico">${U.emoji}</div><div class="txt"><b>${U.nom}</b> <span class="niv">× ${moi.unites[k]}</span>
-        <small>⚔️ ${U.atk} · 🛡️ ${U.def} · ${fmt(U.prix)} € · entretien ${U.entretien} €/s${ok ? '' : ` · 🔒 ${M.BATIMENTS[U.req[0]].nom} niv. ${U.req[1]}`}</small></div>
+        <small>⚔️ ${U.atk} · 🛡️ ${U.def} · ${fmt(U.prix)} € · entretien ${U.entretien} €/s${ok ? '' : ` · 🔒 ${M.infoBat(moi, U.req[0]).nom} niv. ${U.req[1]}`}</small></div>
         <div class="btns"><button data-act="recruter" data-unite="${k}" data-n="1" ${!ok || moi.argent < U.prix ? 'disabled' : ''}>+1</button><button data-act="recruter" data-unite="${k}" data-n="5" ${!ok || moi.argent < U.prix * 5 ? 'disabled' : ''}>+5</button></div></div>`;
     }
     h += '</div>';
     const miens = etat.convois.filter(c => c.de === monId);
     if (miens.length) {
       h += '<h3>🚚 Troupes en déplacement</h3>';
-      for (const c of miens) h += `<p class="petit">${c.retour ? '🏠 Retour de' : '⚔️ En route vers'} ${esc(etat.joueurs[c.vers].ville.nom)} : ${resumeUnites(c.unites)} (${Math.max(0, Math.ceil(c.arrivee - tempsEstime()))} s)</p>`;
+      for (const c of miens) h += `<p class="petit">${c.retour ? '🏠 Retour de' : '⚔️ En route vers'} ${esc(etat.joueurs[c.vers].ville.nom)} : ${resumeUnites(c.unites, moi)} (${Math.max(0, Math.ceil(c.arrivee - tempsEstime()))} s)</p>`;
     }
     $('#o-forces').innerHTML = h;
   }
-  function resumeUnites(u) { return Object.keys(u).filter(k => u[k] > 0).map(k => `${M.UNITES[k].emoji}×${u[k]}`).join(' ') || '—'; }
+  function resumeUnites(u, j) { return Object.keys(u).filter(k => u[k] > 0).map(k => `${M.infoUnite(j, k).emoji}×${u[k]}`).join(' ') || '—'; }
 
   function rendreAttaque(moi) {
     const t = tempsEstime();
@@ -410,7 +455,7 @@
     for (const j of autres) {
       const km = Math.round(M.distanceKm(moi.ville, j.ville));
       const prot = (j.protege || 0) > t;
-      h += `<button data-act="cible" data-id="${esc(j.id)}" class="${cibleAttaque === j.id ? 'actif' : ''}"><i style="background:${j.couleur}"></i>${esc(j.ville.nom)}<small>${esc(j.nom)} · ${km} km · 🛡️≈${fmt(arrondir(M.puissanceDef(j)))}${prot ? ' · protégée' : ''}</small></button>`;
+      h += `<button data-act="cible" data-id="${esc(j.id)}" class="${cibleAttaque === j.id ? 'actif' : ''}"><i style="background:${j.couleur}"></i>${esc(j.ville.nom)} ${M.campDe(j).emoji}<small>${esc(j.nom)} · ${km} km · 🛡️≈${fmt(arrondir(M.puissanceDef(j)))}${prot ? ' · protégée' : ''}</small></button>`;
     }
     h += '</div>';
     const cible = etat.joueurs[cibleAttaque];
@@ -418,7 +463,7 @@
       h += `<h3>⚔️ Troupes à envoyer sur ${esc(cible.ville.nom)}</h3><div class="liste">`;
       let atk = 0, garde = 0;
       for (const k in M.UNITES) {
-        const U = M.UNITES[k];
+        const U = M.infoUnite(moi, k);
         if (envoi[k] > moi.unites[k]) envoi[k] = moi.unites[k];
         const n = envoi[k] || 0; atk += n * U.atk;
         garde += (moi.unites[k] - n) * U.def;
@@ -427,10 +472,12 @@
           <div class="btns"><button data-act="envoi" data-unite="${k}" data-n="rien">0</button><button data-act="envoi" data-unite="${k}" data-n="-1">−</button><button data-act="envoi" data-unite="${k}" data-n="1">+</button><button data-act="envoi" data-unite="${k}" data-n="tout">Tout</button></div></div>`;
       }
       garde *= 1 + 0.1 * moi.bat.commissariat + 0.15 * moi.bat.barricades;
+      const brut = atk, ideo = cible.camp !== moi.camp;
+      if (ideo) atk *= M.BONUS_IDEOLOGIE;
       const defCible = M.puissanceDef(cible);
       const chance = atk > defCible * 1.15 ? '🟢 Bonnes chances' : atk > defCible * 0.9 ? '🟡 Ça se joue à pile ou face' : '🔴 Tu vas te faire repousser';
       h += `</div><div class="choix"><button data-act="toutes" data-n="tout">Toute l’armée</button><button data-act="toutes" data-n="rien">Personne</button></div>
-        <p class="bilan">Ton attaque : <b>⚔️ ${fmt(atk)}</b> contre leur défense ≈ <b>🛡️ ${fmt(arrondir(defCible))}</b> — ${atk ? chance : '…'}<br>
+        <p class="bilan">Ton attaque : <b>⚔️ ${fmt(atk)}</b>${ideo && brut ? ` <small class="inline">(dont +20 % : ${esc(cible.ville.nom)} est de ${M.campDe(cible).nom.toLowerCase()} !)</small>` : ''} contre leur défense ≈ <b>🛡️ ${fmt(arrondir(defCible))}</b> — ${atk ? chance : '…'}<br>
         <small>Il te restera 🛡️ ${fmt(garde)} pour défendre ${esc(moi.ville.nom)}. Trajet : ${Math.round(M.dureeTrajet(moi.ville, cible.ville))} s.</small></p>
         <button class="gros rouge" data-act="attaquer" ${!atk || t < etat.treve ? 'disabled' : ''}>⚔️ À l’assaut de ${esc(cible.ville.nom)} !</button>`;
     } else if (autres.length) h += '<p class="petit">Touche une ville ci-dessus ou sur la carte.</p>';
@@ -440,11 +487,17 @@
 
   function rendreClassement() {
     const t = tempsEstime();
-    let h = '<div class="liste">';
-    M.classement(etat).forEach((j, i) => {
+    const cl = M.classement(etat);
+    const tot = { gauche: 0, droite: 0 }, nb = { gauche: 0, droite: 0 };
+    cl.forEach(j => { const c = j.camp === 'gauche' ? 'gauche' : 'droite'; tot[c] += j.score; nb[c]++; });
+    const pc = Math.round(100 * tot.gauche / Math.max(1, tot.gauche + tot.droite));
+    let h = `<h3>🌹 Gauche contre Droite 🔵</h3>
+      <div class="duel"><div class="g" style="width:${pc}%">🌹 ${fmt(tot.gauche)}</div><div class="d" style="width:${100 - pc}%">${fmt(tot.droite)} 🔵</div></div>
+      <p class="petit">${nb.gauche} ville(s) de gauche, ${nb.droite} ville(s) de droite</p><h3>🏆 Classement des maires</h3><div class="liste">`;
+    cl.forEach((j, i) => {
       h += `<div class="ligne${j.id === monId ? ' moi' : ''}"><div class="ico">${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'}</div>
-        <div class="txt"><b><i class="pastille" style="background:${j.couleur}"></i>${esc(j.ville.nom)}</b> ${esc(j.nom)}${j.enLigne === false && !j.bot ? ' <small class="inline">(déconnecté)</small>' : ''}
-        <small>👥 ${fmt(j.pop)} · ✅ ${j.stats.manifsGagnees} manifs repoussées · 🔥 ${j.stats.manifsPerdues} perdues · ⚔️ ${j.stats.victoires} victoires · 💰 ${fmt(j.stats.pille)} € pillés${(j.protege || 0) > t ? ' · 🛡️ protégée' : ''}</small></div>
+        <div class="txt"><b><i class="pastille" style="background:${j.couleur}"></i>${j.embleme || ''} ${esc(j.ville.nom)}</b> <span class="camp-tag ${j.camp || 'droite'}">${M.campDe(j).emoji} ${M.campDe(j).nom}</span> ${esc(j.nom)}${j.enLigne === false && !j.bot ? ' <small class="inline">(déconnecté)</small>' : ''}
+        <small>👥 ${fmt(j.pop)} · ✅ ${j.stats.manifsGagnees} attaques repoussées · 🔥 ${j.stats.manifsPerdues} perdues · ⚔️ ${j.stats.victoires} victoires · 💰 ${fmt(j.stats.pille)} € pillés${(j.protege || 0) > t ? ' · 🛡️ protégée' : ''}</small></div>
         <div class="score">${fmt(j.score)}</div></div>`;
     });
     h += '</div>';

@@ -100,9 +100,10 @@ Nouvelle appli : ajouter une ligne dans `APPLIS` (`reseaux.js`).
 
 Jeu entre potes, en ligne : `https://oen-n.github.io/hello-world/mairie/`
 
-- Chacun est maire d'une commune des Pays de la Loire (Nantes, Angers, Le Mans, Laval, La Roche-sur-Yon…) : impôts, bâtiments, police, armée ;
+- Chacun crée sa ville dans les Pays de la Loire : son nom, l'endroit sur la carte (ou une vraie commune), sa couleur, son emblème ;
+- chacun choisit son camp : **gauche** (militants, syndicats, étudiants, black bloc, camion sono, montgolfière) ou **droite** (police, CRS, gendarmes, armée, blindés, Rafale) ;
+- chaque camp se fait attaquer par celui d'en face (gauchos d'un côté ; préfet, identitaires, promoteurs de l'autre), et attaquer le camp adverse donne +20 % ;
 - la carte est remplie de petits bonhommes animés : habitants, policiers, CRS, soldats, blindés, manifestants avec pancartes, colonnes de troupes en marche (zoom avec la molette ou ＋／－) ;
-- des manifs arrivent régulièrement : il faut une défense assez forte pour les disperser ;
 - après 3 minutes de trêve, on peut envoyer ses troupes piller les villes des autres ;
 - le meilleur score à la fin du mandat gagne.
 

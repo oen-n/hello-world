@@ -43,6 +43,54 @@
     'Les bobos à trottinette bloquent le centre', 'Une AG permanente squatte la place de la République',
   ];
 
+  // Chaque camp a ses propres noms, troupes et ennemis (les chiffres restent les mêmes : c'est équilibré).
+  const CAMPS = {
+    droite: {
+      nom: 'Droite', emoji: '🔵', ennemis: 'les gauchos', face: 'aux gauchos', de: 'des gauchos', menaces: null,
+      bat: {
+        commissariat: { nom: 'Commissariat', emoji: '🚓', desc: 'Débloque CRS (1) et gendarmes mobiles (3). +10 % de défense par niveau.' },
+        caserne: { nom: 'Caserne', emoji: '🪖', desc: 'Débloque soldats (1), paras (2), blindés (3) et Rafale (5).' },
+        cameras: { nom: 'Vidéosurveillance', emoji: '📹', desc: 'Manifs 8 % moins fortes par niveau, et on les voit venir plus tôt.' },
+      },
+      unites: {},
+      attaque: (a, c) => `⚔️ ${a.nom} (${a.ville.nom}) envoie ses troupes sur ${c.ville.nom} !`,
+      prime: 'de subvention de l’État',
+    },
+    gauche: {
+      nom: 'Gauche', emoji: '🌹', ennemis: 'les réacs', face: 'aux réacs', de: 'des réacs',
+      menaces: [
+        'Le préfet envoie les CRS évacuer la place', 'La manif des patrons bloque le centre', 'Les identitaires débarquent',
+        'Les chasseurs en colère envahissent la mairie', 'Les promoteurs veulent bétonner le parc', 'Un huissier vient saisir la Bourse du travail',
+        'Les bourgeois en SUV bloquent le périph', 'Le gouvernement dégaine un 49.3', 'Les anti-vélos manifestent contre les pistes cyclables',
+        'Les agriculteurs déversent du fumier devant la mairie', 'Une manif « Moins d’impôts pour les riches » déboule',
+      ],
+      bat: {
+        logements: { nom: 'Logements sociaux', emoji: '🏘️' },
+        commissariat: { nom: 'Bourse du travail', emoji: '✊', desc: 'Débloque syndicalistes (1) et cheminots grévistes (3). +10 % de défense par niveau.' },
+        caserne: { nom: 'QG militant', emoji: '🏴', desc: 'Débloque étudiants (1), black bloc (2), camion sono (3) et montgolfière (5).' },
+        fetes: { nom: 'Fête populaire', emoji: '🎪' },
+        cameras: { nom: 'Radio libre', emoji: '📻', desc: 'Attaques de la droite 8 % moins fortes par niveau, et on les voit venir plus tôt.' },
+      },
+      unites: {
+        police:   { nom: 'Militant associatif', emoji: '🙋' },
+        crs:      { nom: 'Syndicaliste', emoji: '📣' },
+        gendarme: { nom: 'Cheminot gréviste', emoji: '🚂' },
+        soldat:   { nom: 'Étudiant mobilisé', emoji: '🎓' },
+        para:     { nom: 'Black bloc', emoji: '🖤' },
+        blinde:   { nom: 'Camion sono', emoji: '🚚' },
+        rafale:   { nom: 'Montgolfière militante', emoji: '🎈' },
+      },
+      attaque: (a, c) => `✊ ${a.nom} (${a.ville.nom}) lance une occupation de ${c.ville.nom} !`,
+      prime: 'de dons solidaires',
+    },
+  };
+  const campDe = j => CAMPS[j.camp] || CAMPS.droite;
+  const infoBat = (j, k) => ({ ...BATIMENTS[k], ...(campDe(j).bat[k] || {}) });
+  const infoUnite = (j, k) => ({ ...UNITES[k], ...(campDe(j).unites[k] || {}) });
+  const menacesDe = j => campDe(j).menaces || MANIFS;
+  const BONUS_IDEOLOGIE = 1.2; // +20 % quand on attaque le camp d'en face
+  const EMBLEMES = ['🏛️', '🦁', '🐓', '⚓', '🌻', '🏰', '🍷', '🐟', '🌹', '✊', '🦅', '⚜️', '🐗', '🍀', '⭐', '🔥'];
+
   const IMPOTS = {
     bas:    { nom: 'Bas',    mult: 0.6, humeur: 15 },
     normal: { nom: 'Normal', mult: 1,   humeur: 0 },
@@ -85,20 +133,59 @@
 
   function villeLibre(s, nom) { return !Object.values(s.joueurs).some(j => j.ville.nom === nom); }
 
-  function ajouterJoueur(s, { id, nom, ville, bot }) {
-    if (s.joueurs[id]) { s.joueurs[id].nom = nom || s.joueurs[id].nom; return s.joueurs[id]; }
-    let v = VILLES.find(x => x.nom === ville && villeLibre(s, x.nom));
+  // Contour de la région (lon, lat) : sert à dessiner la carte et à vérifier qu'une ville est bien dedans
+  const GEO = {
+    REGION: [[-1.07,48.56],[-0.85,48.5],[-0.6,48.47],[-0.45,48.51],[-0.2,48.54],[0.0,48.45],[0.3,48.48],[0.45,48.45],[0.75,48.3],[0.95,48.2],[0.9,48.1],[0.85,47.95],[0.75,47.75],[0.6,47.7],[0.38,47.6],[0.2,47.6],[0.15,47.45],[0.15,47.3],[0.18,47.22],[0.1,47.1],[-0.05,47.05],[-0.4,47.05],[-0.65,47.0],[-0.85,46.95],[-0.8,46.85],[-0.65,46.6],[-0.6,46.4],[-0.75,46.32],[-1.05,46.32],[-1.2,46.3],[-1.4,46.33],[-1.5,46.4],[-1.8,46.48],[-1.95,46.65],[-2.05,46.8],[-2.15,46.92],[-2.0,46.98],[-2.02,47.08],[-2.15,47.1],[-2.2,47.15],[-2.15,47.25],[-2.3,47.24],[-2.4,47.27],[-2.55,47.3],[-2.45,47.4],[-2.45,47.5],[-2.2,47.52],[-2.05,47.65],[-1.75,47.7],[-1.5,47.82],[-1.25,47.8],[-1.15,47.95],[-1.0,48.1],[-1.05,48.3]],
+    NOIRMOUTIER: [[-2.33,47.05],[-2.22,47.03],[-2.14,46.93],[-2.19,46.92],[-2.3,47.0]],
+    YEU: [[-2.4,46.73],[-2.33,46.74],[-2.28,46.7],[-2.35,46.68]],
+    LOIRE: [[-2.25,47.27],[-1.9,47.25],[-1.55,47.21],[-1.3,47.3],[-1.15,47.36],[-0.85,47.38],[-0.6,47.4],[-0.4,47.34],[-0.08,47.26],[0.2,47.23]],
+    MAYENNE: [[-0.55,47.45],[-0.62,47.6],[-0.7,47.83],[-0.77,48.07],[-0.62,48.3],[-0.6,48.5]],
+    SARTHE: [[-0.55,47.47],[-0.45,47.65],[-0.33,47.84],[0.0,47.95],[0.2,48.0],[0.15,48.2],[0.1,48.45]],
+    DEPTS: [['LOIRE-ATLANTIQUE', -1.85, 47.45], ['MAINE-ET-LOIRE', -0.45, 47.15], ['VENDÉE', -1.15, 46.62], ['MAYENNE', -0.55, 48.4], ['SARTHE', 0.45, 48.08]],
+  };
+  const proj = (lon, lat) => [(lon + 2.65) * 0.677 * 400 + 20, (48.62 - lat) * 400 + 20];
+  const projInverse = (x, y) => [(x - 20) / (0.677 * 400) - 2.65, 48.62 - (y - 20) / 400];
+  function dansPolygone(lon, lat, poly) {
+    let dedans = false;
+    for (let i = 0, k = poly.length - 1; i < poly.length; k = i++) {
+      const [xi, yi] = poly[i], [xk, yk] = poly[k];
+      if ((yi > lat) !== (yk > lat) && lon < (xk - xi) * (lat - yi) / (yk - yi) + xi) dedans = !dedans;
+    }
+    return dedans;
+  }
+  const dansRegion = (lon, lat) => [GEO.REGION, GEO.NOIRMOUTIER, GEO.YEU].some(p => dansPolygone(lon, lat, p));
+
+  function nettoyerNom(n, defaut) { return String(n || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) || defaut; }
+
+  function ajouterJoueur(s, { id, nom, ville, bot, camp, couleur, embleme }) {
+    if (s.joueurs[id]) { s.joueurs[id].nom = nettoyerNom(nom, s.joueurs[id].nom); return s.joueurs[id]; }
+    const prises = Object.values(s.joueurs).map(j => j.ville);
+    const loin = x => prises.length ? Math.min(...prises.map(p => distanceKm(p, x))) : 999;
+    let v = null;
+    if (ville && typeof ville === 'object' && isFinite(ville.lon) && isFinite(ville.lat) && dansRegion(+ville.lon, +ville.lat)) {
+      // Ville créée par le joueur : son nom, l'endroit choisi sur la carte (décalée si trop près d'une autre)
+      v = { nom: nettoyerNom(ville.nom, 'Ma ville'), lon: +ville.lon, lat: +ville.lat };
+      for (let essai = 0; essai < 40 && loin(v) < 12; essai++) {
+        const lon = v.lon + rnd(-0.15, 0.15), lat = v.lat + rnd(-0.1, 0.1);
+        if (dansRegion(lon, lat)) { v.lon = lon; v.lat = lat; }
+      }
+      if (loin(v) < 6) v = null;
+      else { let n = v.nom, i = 2; while (!villeLibre(s, n)) n = v.nom + ' ' + i++; v.nom = n; }
+    } else if (typeof ville === 'string') v = VILLES.find(x => x.nom === ville && villeLibre(s, x.nom) && loin(x) >= 6) || null;
     if (!v) {
       // la commune libre la plus éloignée des autres maires (avec un peu de hasard)
-      const prises = Object.values(s.joueurs).map(j => j.ville);
       const libres = VILLES.filter(x => villeLibre(s, x.nom));
-      const loin = x => prises.length ? Math.min(...prises.map(p => distanceKm(p, x))) : Math.random() * 100;
       libres.sort((a, b) => loin(b) - loin(a));
       v = libres[Math.floor(Math.random() * Math.min(4, libres.length))];
+      if (ville && ville.nom && villeLibre(s, nettoyerNom(ville.nom, ''))) v = { ...v, nom: nettoyerNom(ville.nom, v.nom) };
     }
+    const couleursPrises = Object.values(s.joueurs).map(j => j.couleur);
+    if (!COULEURS.includes(couleur) || couleursPrises.includes(couleur)) couleur = COULEURS.find(c => !couleursPrises.includes(c)) || COULEURS[s.ordre.length % COULEURS.length];
     const j = {
-      id, nom: (nom || 'Maire').slice(0, 20), bot: !!bot,
-      ville: v, couleur: COULEURS[s.ordre.length % COULEURS.length],
+      id, nom: nettoyerNom(nom, 'Maire'), bot: !!bot,
+      camp: camp === 'gauche' ? 'gauche' : camp === 'droite' ? 'droite' : (Math.random() < 0.5 ? 'gauche' : 'droite'),
+      embleme: EMBLEMES.includes(embleme) ? embleme : bot ? EMBLEMES[Math.floor(Math.random() * EMBLEMES.length)] : '🏛️',
+      ville: v, couleur,
       argent: 600, pop: 1000, humeur: 60, impots: 'normal',
       bat: { mairie: 1, logements: 1, commissariat: 0, caserne: 0, fetes: 0, barricades: 0, cameras: 0 },
       unites: { police: 4, crs: 0, gendarme: 0, soldat: 0, para: 0, blinde: 0, rafale: 0 },
@@ -107,7 +194,7 @@
       enLigne: true,
     };
     s.joueurs[id] = j; s.ordre.push(id);
-    log(s, `🎗️ ${j.nom} est élu(e) maire de ${v.nom} !`, null);
+    log(s, `🎗️ ${j.nom} est élu(e) maire de ${v.nom} (${CAMPS[j.camp].emoji} ${CAMPS[j.camp].nom}) !`, null);
     return j;
   }
 
@@ -125,6 +212,13 @@
     let a = 0;
     for (const k in UNITES) a += UNITES[k].atk * (unites[k] || 0);
     return a;
+  }
+  // À gauche on accepte mieux les impôts hauts, à droite on adore les impôts bas
+  function humeurImpots(j, niveau) {
+    const h = IMPOTS[niveau].humeur;
+    if (j.camp === 'gauche' && niveau === 'hauts') return -10;
+    if (j.camp !== 'gauche' && niveau === 'bas') return 22;
+    return h;
   }
   function revenu(j) {
     return j.pop / 100 * IMPOTS[j.impots].mult * (0.5 + j.humeur / 100) * (1 + 0.15 * (j.bat.mairie - 1));
@@ -151,7 +245,8 @@
     if (!j || s.fini || !a) return { ok: false, msg: 'Action impossible.' };
     switch (a.type) {
       case 'construire': {
-        const B = BATIMENTS[a.bat]; if (!B) return { ok: false };
+        if (!BATIMENTS[a.bat]) return { ok: false };
+        const B = infoBat(j, a.bat);
         const niv = j.bat[a.bat];
         if (niv >= B.max) return { ok: false, msg: 'Niveau maximum atteint.' };
         if (a.bat !== 'mairie' && niv + 1 > j.bat.mairie + 1) return { ok: false, msg: 'Agrandis d’abord la mairie.' };
@@ -161,8 +256,9 @@
         return { ok: true, msg: `${B.emoji} ${B.nom} niveau ${j.bat[a.bat]} !` };
       }
       case 'recruter': {
-        const U = UNITES[a.unite]; if (!U) return { ok: false };
-        if (U.req && j.bat[U.req[0]] < U.req[1]) return { ok: false, msg: `Il faut ${BATIMENTS[U.req[0]].nom} niveau ${U.req[1]}.` };
+        if (!UNITES[a.unite]) return { ok: false };
+        const U = infoUnite(j, a.unite);
+        if (U.req && j.bat[U.req[0]] < U.req[1]) return { ok: false, msg: `Il faut ${infoBat(j, U.req[0]).nom} niveau ${U.req[1]}.` };
         const n = clamp(Math.floor(a.n || 1), 1, 100);
         const nb = Math.min(n, Math.floor(j.argent / U.prix));
         if (nb < 1) return { ok: false, msg: 'Pas assez d’argent.' };
@@ -188,7 +284,7 @@
         const km = distanceKm(j.ville, cible.ville);
         const duree = dureeTrajet(j.ville, cible.ville);
         s.convois.push({ id: s.prochainId++, de: id, vers: cible.id, unites: envoi, depart: s.t, arrivee: s.t + duree, retour: false });
-        log(s, `⚔️ ${j.nom} (${j.ville.nom}) envoie ses troupes sur ${cible.ville.nom} !`, null);
+        log(s, campDe(j).attaque(j, cible), null);
         return { ok: true, msg: `Troupes en route vers ${cible.ville.nom} (${Math.round(duree)} s).` };
       }
       case 'chat': {
@@ -215,7 +311,7 @@
   function manif(s, j) {
     const force = forceManif(s, j) * rnd(0.85, 1.2);
     const def = puissanceDef(j);
-    const titre = j.manifAnnoncee || MANIFS[Math.floor(Math.random() * MANIFS.length)];
+    const titre = j.manifAnnoncee || menacesDe(j)[Math.floor(Math.random() * menacesDe(j).length)];
     j.manifAnnoncee = null;
     if (def >= force) {
       const p = pertes(j.unites, 0.12 * force / Math.max(def, 1));
@@ -224,8 +320,8 @@
       j.stats.manifsGagnees++;
       const prime = Math.round(force * 2);
       j.argent += prime;
-      log(s, `✅ ${j.ville.nom} : « ${titre} » — manif dispersée ! (force ${Math.round(force)} contre ${Math.round(def)}) +${prime} € de subvention de l’État.`, j.id);
-      log(s, `✅ ${j.ville.nom} a tenu face aux gauchos.`, null);
+      log(s, `✅ ${j.ville.nom} : « ${titre} » — repoussé ! (force ${Math.round(force)} contre ${Math.round(def)}) +${prime} € ${campDe(j).prime}.`, j.id);
+      log(s, `✅ ${j.ville.nom} a tenu face ${campDe(j).face}.`, null);
     } else {
       const p = pertes(j.unites, 0.3);
       retirer(j.unites, p);
@@ -237,10 +333,10 @@
       let detail = '';
       if (force > def * 2) {
         const bats = Object.keys(j.bat).filter(b => b !== 'mairie' && j.bat[b] > 0);
-        if (bats.length) { const b = bats[Math.floor(Math.random() * bats.length)]; j.bat[b]--; detail = ` ${BATIMENTS[b].nom} saccagé(e) (−1 niveau) !`; }
+        if (bats.length) { const b = bats[Math.floor(Math.random() * bats.length)]; j.bat[b]--; detail = ` ${infoBat(j, b).nom} saccagé(e) (−1 niveau) !`; }
       }
       log(s, `🔥 ${j.ville.nom} : « ${titre} » — la ville est débordée ! (force ${Math.round(force)} contre ${Math.round(def)}) −${casse} € de casse, −7 % d’habitants.${detail}`, j.id);
-      log(s, `🔥 ${j.ville.nom} s’est fait déborder par les gauchos !`, null);
+      log(s, `🔥 ${j.ville.nom} s’est fait déborder par ${campDe(j).ennemis} !`, null);
     }
     j.prochaineManif = s.t + rnd(50, 75);
   }
@@ -254,7 +350,7 @@
       log(s, `🏠 Les troupes de ${att.ville.nom} sont rentrées${c.butin ? ` avec ${c.butin} € de butin` : ''}.`, att.id);
       return;
     }
-    const A = puissanceAtk(c.unites) * rnd(0.9, 1.1);
+    const A = puissanceAtk(c.unites) * (att.camp !== def.camp ? BONUS_IDEOLOGIE : 1) * rnd(0.9, 1.1);
     const D = puissanceDef(def) * rnd(0.9, 1.1);
     let survivants;
     if (A > D) {
@@ -304,7 +400,7 @@
       if (atk > 30 && !s.convois.some(c => c.de === j.id)) {
         const cibles = Object.values(s.joueurs).filter(x => x.id !== j.id && !((x.protege || 0) > s.t) && puissanceDef(x) * 1.3 < atk);
         if (cibles.length) {
-          cibles.sort((a, b) => distanceKm(j.ville, a.ville) - distanceKm(j.ville, b.ville));
+          cibles.sort((a, b) => (a.camp === j.camp) - (b.camp === j.camp) || distanceKm(j.ville, a.ville) - distanceKm(j.ville, b.ville));
           faire({ type: 'attaquer', cible: cibles[0].id, unites: envoi });
         }
       }
@@ -322,10 +418,10 @@
       if (j.argent < 0) {
         // Plus d'argent : des agents démissionnent
         const k = ['rafale', 'blinde', 'para', 'soldat', 'gendarme', 'crs', 'police'].find(u => j.unites[u] > 0);
-        if (k && Math.random() < dt * 0.5) { j.unites[k]--; log(s, `💸 Caisses vides : un(e) ${UNITES[k].nom} démissionne.`, j.id); }
+        if (k && Math.random() < dt * 0.5) { j.unites[k]--; log(s, `💸 Caisses vides : un(e) ${infoUnite(j, k).nom} démissionne.`, j.id); }
         j.argent = Math.max(j.argent, -200);
       }
-      const cible = clamp(55 + 8 * j.bat.fetes + IMPOTS[j.impots].humeur, 0, 100);
+      const cible = clamp(55 + 8 * j.bat.fetes + humeurImpots(j, j.impots), 0, 100);
       j.humeur += (cible - j.humeur) * 0.02 * dt;
       const max = popMax(j);
       if (j.pop < max) j.pop += (max - j.pop) * 0.012 * dt * clamp(j.humeur / 60, 0.1, 1.5);
@@ -334,7 +430,7 @@
       j.pop = Math.max(200, j.pop);
       const preavis = 12 + 5 * j.bat.cameras;
       if (!j.manifAnnoncee && s.t >= j.prochaineManif - preavis) {
-        j.manifAnnoncee = MANIFS[Math.floor(Math.random() * MANIFS.length)];
+        j.manifAnnoncee = menacesDe(j)[Math.floor(Math.random() * menacesDe(j).length)];
         log(s, `📢 Alerte à ${j.ville.nom} : « ${j.manifAnnoncee} » arrive dans ${Math.round(j.prochaineManif - s.t)} s (force estimée ≈ ${Math.round(forceManif(s, j))}).`, j.id);
       }
       if (s.t >= j.prochaineManif) manif(s, j);
@@ -355,7 +451,8 @@
   }
 
   const api = {
-    VILLES, BATIMENTS, UNITES, IMPOTS, MANIFS,
+    VILLES, BATIMENTS, UNITES, IMPOTS, MANIFS, CAMPS, EMBLEMES, COULEURS, GEO, BONUS_IDEOLOGIE,
+    proj, projInverse, dansRegion, campDe, infoBat, infoUnite, humeurImpots,
     nouvellePartie, ajouterJoueur, action, tick, classement,
     puissanceDef, puissanceAtk, revenu, entretien, popMax, score, forceManif, prixBatiment, distanceKm, dureeTrajet,
   };

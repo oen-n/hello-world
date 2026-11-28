@@ -16,16 +16,39 @@
   <div class="drapeau"><span></span><span></span><span></span></div>
   <h1>🏛️ Monsieur le Maire</h1>
   <p class="sous-titre">La guerre des communes</p>
-  <p class="pitch">Deviens maire d’une commune des Pays de la Loire, gère ta ville, lève les impôts, construis… et protège-la des manifs de gauchos avec ta police et ton armée.
-    Quand t’es assez costaud, va piller les communes de tes potes&nbsp;!</p>
+  <p class="pitch">Crée ta ville dans les Pays de la Loire, choisis ton camp — <b>gauche</b> ou <b>droite</b> — et développe-la comme tu veux.
+    Protège-la des attaques du camp d’en face, et quand t’es assez costaud, va piller les villes de tes potes&nbsp;!</p>
 
   <div class="carte-form">
     <label>Ton nom de maire
       <input id="f-nom" maxlength="20" placeholder="Ex. : Jean-Michel" autocomplete="nickname">
     </label>
-    <label>Ta commune
-      <select id="f-ville"></select>
+    <label>Le nom de ta ville
+      <input id="f-nomville" maxlength="24" placeholder="Ex. : Saint-Kevin-sur-Loire" autocomplete="off">
     </label>
+
+    <div class="champ">
+      <span class="etiquette">Ton camp</span>
+      <div class="camps">
+        <button type="button" data-camp="gauche"><b>🌹 Gauche</b><small>Militants, syndicats, étudiants, black bloc, camion sono. Tes ennemis : les réacs, le préfet, les promoteurs.</small></button>
+        <button type="button" data-camp="droite"><b>🔵 Droite</b><small>Police, CRS, gendarmes, armée, blindés, Rafale. Tes ennemis : les gauchos, les zadistes, les grévistes.</small></button>
+      </div>
+    </div>
+
+    <div class="champ">
+      <span class="etiquette">Où est ta ville ? <small class="inline">Touche la carte</small></span>
+      <svg id="mini-carte" viewBox="0 0 1020 990"></svg>
+      <select id="f-ville"><option value="">… ou pars d’une vraie commune</option></select>
+    </div>
+
+    <div class="champ">
+      <span class="etiquette">Couleur</span>
+      <div id="f-couleurs" class="pastilles"></div>
+    </div>
+    <div class="champ">
+      <span class="etiquette">Emblème</span>
+      <div id="f-emblemes" class="emblemes"></div>
+    </div>
 
     <div class="onglets-accueil">
       <button class="actif" data-mode="creer">➕ Créer une partie</button>
@@ -70,9 +93,11 @@
     <summary>📜 Les règles</summary>
     <ul>
       <li>💶 Ta ville rapporte des <b>impôts</b> en continu. Impôts hauts = plus d’argent mais habitants de mauvaise humeur.</li>
-      <li>📢 Régulièrement, <b>une manif débarque</b> (étudiants, black bloc, zadistes…). Plus ta ville est grande et de mauvaise humeur, plus elle est grosse.</li>
-      <li>👮 Si ta <b>défense</b> (police, CRS, gendarmes, armée, barricades) est plus forte : manif dispersée, prime de l’État. Sinon : casse, habitants qui partent, bâtiments saccagés.</li>
-      <li>⚔️ Après la trêve de 3 minutes, envoie tes troupes <b>piller les communes de tes potes</b>. L’attaque doit dépasser leur défense. Attention : les troupes parties ne défendent plus ta ville&nbsp;!</li>
+      <li>🌹🔵 Chaque maire choisit son camp. <b>À droite</b> : police, CRS, armée ; les habitants adorent les impôts bas. <b>À gauche</b> : militants, syndicats, étudiants, black bloc ; les habitants acceptent mieux les impôts hauts.</li>
+      <li>📢 Régulièrement, <b>le camp d’en face débarque</b> : manifs de gauchos chez les villes de droite ; préfet, identitaires ou promoteurs chez les villes de gauche. Plus ta ville est grande et de mauvaise humeur, plus c’est gros.</li>
+      <li>🛡️ Si ta <b>défense</b> est plus forte : tu les repousses et tu touches une prime. Sinon : casse, habitants qui partent, bâtiments saccagés.</li>
+      <li>⚔️ Attaquer une ville du camp d’en face donne <b>+20 % d’attaque</b> (motivation idéologique&nbsp;!).</li>
+      <li>⚔️ Après la trêve de 3 minutes, envoie tes troupes <b>piller les villes de tes potes</b>. L’attaque doit dépasser leur défense. Attention : les troupes parties ne défendent plus ta ville&nbsp;!</li>
       <li>🛡️ Une ville pillée est protégée 90 secondes.</li>
       <li>🏆 À la fin du mandat, le plus gros score gagne (habitants, bâtiments, manifs repoussées, victoires, butin).</li>
     </ul>

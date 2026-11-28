@@ -33,6 +33,27 @@ h1 { font-size: 2.3rem; margin: 10px 0 0; color: var(--bleu); letter-spacing: -1
 .onglets-accueil { display: flex; gap: 6px; margin: 6px 0 14px; }
 .onglets-accueil button { flex: 1; background: #e8e6df; color: var(--texte); }
 .onglets-accueil button.actif { background: var(--bleu); color: #fff; }
+/* création de la ville */
+.champ { margin-bottom: 14px; }
+.etiquette { display: block; font-weight: 600; font-size: .92rem; margin-bottom: 6px; }
+.camps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.camps button { background: #f1efe8; color: var(--texte); text-align: left; border: 3px solid transparent; padding: 10px; }
+.camps button b { font-size: 1.05rem; }
+.camps button[data-camp="gauche"].actif { border-color: #d62828; background: #fff0f0; }
+.camps button[data-camp="droite"].actif { border-color: #1d4ed8; background: #eef3ff; }
+#mini-carte { width: 100%; aspect-ratio: 1020 / 990; background: #8fc6e8; border-radius: 12px; cursor: crosshair; display: block; margin-bottom: 6px; touch-action: manipulation; }
+#mini-carte .terre { fill: #e7efcf; }
+#mini-carte .commune { fill: #5f6f3a; opacity: .35; }
+#mini-carte .repere text { font-size: 30px; font-weight: 800; text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 6px; }
+.pastilles { display: flex; gap: 8px; flex-wrap: wrap; }
+.pastilles button { width: 34px; height: 34px; border-radius: 50%; padding: 0; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--bord); }
+.pastilles button.actif { box-shadow: 0 0 0 3px var(--texte); }
+.emblemes { display: flex; gap: 6px; flex-wrap: wrap; }
+.emblemes button { background: #f1efe8; font-size: 1.3rem; padding: 4px 8px; border: 2px solid transparent; }
+.emblemes button.actif { border-color: var(--bleu); background: #eef3ff; }
+.camp-tag { font-size: .75rem; padding: 1px 6px; border-radius: 6px; font-weight: 700; }
+.camp-tag.gauche { background: #ffe0e0; color: #b00020; }
+.camp-tag.droite { background: #e0e8ff; color: #1d3fae; }
 #b-reprendre { width: 100%; margin-top: 12px; }
 .regles { text-align: left; margin-top: 18px; background: var(--carte); border-radius: 14px; padding: 12px 16px; }
 .regles summary { font-weight: 700; cursor: pointer; }
@@ -156,3 +177,7 @@ main { flex: 1; display: flex; min-height: 0; }
   .onglets button { font-size: .75rem; padding: 9px 2px; }
   .ligne > button { min-width: 80px; padding: 8px; }
 }
+
+.duel { display: flex; height: 30px; border-radius: 10px; overflow: hidden; font-weight: 800; color: #fff; font-size: .85rem; }
+.duel div { display: flex; align-items: center; padding: 0 8px; min-width: 70px; transition: width .5s; white-space: nowrap; }
+.duel .g { background: #d62828; } .duel .d { background: #1d4ed8; justify-content: flex-end; }

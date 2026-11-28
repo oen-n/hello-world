@@ -22,6 +22,20 @@
     rafale:   { avion: true, cap: 2, vitesse: 60 },
   };
 
+  // Les troupes de gauche
+  const TENUES_GAUCHE = {
+    police:   { habit: '#e63946', jambes: '#334155', drapeau: 0.35, cap: 14, vitesse: 12 },
+    crs:      { habit: '#ff7a00', jambes: '#1e293b', drapeau: 0.6, cap: 10, vitesse: 11 },
+    gendarme: { habit: '#b91c1c', casque: '#1f2937', jambes: '#1e293b', pancarte: 0.4, cap: 10, vitesse: 11 },
+    soldat:   { habit: '#7b2cbf', jambes: '#3b5b92', pancarte: 0.3, cap: 12, vitesse: 13 },
+    para:     { habit: '#111', casque: '#111', jambes: '#111', cap: 8, vitesse: 15 },
+    blinde:   { camion: true, cap: 4, vitesse: 9 },
+    rafale:   { ballon: true, cap: 2, vitesse: 60 },
+  };
+  const PANCARTES_GAUCHE = ['SOLIDARITÉ', 'GRÈVE !', 'ON LÂCHE RIEN', 'NON AU BÉTON', 'LUTTE !', 'TOUS ENSEMBLE'];
+  const PANCARTES_DROITE = ['ORDRE !', 'SÉCURITÉ', 'MOINS D’IMPÔTS', 'LA FAMILLE', 'TOUS AU TRAVAIL', 'NON AUX ZAD', 'BÉTON = EMPLOI', 'VIVE LA CHASSE', 'EXPULSION !'];
+  const tenueDe = (camp, k) => (camp === 'gauche' ? TENUES_GAUCHE : TENUES)[k];
+
   let svg, canvas, ctx, proj;
   const villes = new Map();     // joueurId -> { maisons, citoyens, forces }
   const manifs = new Map();     // joueurId -> manif en cours
@@ -73,13 +87,15 @@
       let menace = null;
       if (m && m.phase !== 'fuite') menace = m.angle;
       else if (attaque) { const a = etat.joueurs[attaque.de]; const [ax, ay] = proj(a.ville.lon, a.ville.lat); menace = Math.atan2(ay - cy, ax - cx); }
+      if (v.camp !== j.camp) { v.forces = {}; v.camp = j.camp; }
       for (const k in TENUES) {
-        const T = TENUES[k];
+        const T = tenueDe(j.camp, k);
         const n = Math.min(j.unites[k] || 0, T.cap);
         const liste = v.forces[k] || (v.forces[k] = []);
         while (liste.length < n) {
           const [x, y] = pointDans(cx, cy, R * 0.7);
-          liste.push({ x, y, tx: x, ty: y, v: T.vitesse * rnd(0.85, 1.15), phase: rnd(0, 6), attente: rnd(0, 2), peau: pick(PEAUX), type: k, orbite: rnd(0, 6) });
+          liste.push({ x, y, tx: x, ty: y, v: T.vitesse * rnd(0.85, 1.15), phase: rnd(0, 6), attente: rnd(0, 2), peau: pick(PEAUX), type: k, camp: j.camp, orbite: rnd(0, 6),
+            drapeau: Math.random() < (T.drapeau || 0), couleurDrapeau: '#d62828', pancarte: Math.random() < (T.pancarte || 0) ? pick(PANCARTES_GAUCHE) : null });
         }
         liste.length = n;
       }
@@ -102,15 +118,21 @@
         const force = window.Moteur.forceManif(etat, j);
         const n = clamp(Math.round(force / 5), 8, 60);
         const membres = [];
+        const reacs = j.camp === 'gauche';
         for (let i = 0; i < n; i++) {
-          const noir = Math.random() < 0.15;
-          membres.push({
-            rang: Math.floor(i / 6), col: (i % 6) - 2.5 + rnd(-0.3, 0.3), dec: rnd(-2, 2), phase: rnd(0, 6), v: rnd(10, 16),
-            peau: pick(PEAUX), habit: noir ? '#111' : pick(MANIF), jambes: noir ? '#111' : pick(['#334155', '#1e293b', '#3f3f46']),
-            casque: noir ? '#111' : null, pancarte: !noir && Math.random() < 0.28 ? pick(PANCARTES) : null, drapeau: !noir && Math.random() < 0.12,
-          });
+          const base = { rang: Math.floor(i / 6), col: (i % 6) - 2.5 + rnd(-0.3, 0.3), dec: rnd(-2, 2), phase: rnd(0, 6), v: rnd(10, 16), peau: pick(PEAUX) };
+          if (reacs) {
+            // chez une ville de gauche : CRS du préfet et manifestants de droite
+            if (Math.random() < 0.35) { membres.push({ ...base, tenue: TENUES.crs }); continue; }
+            membres.push({ ...base, habit: pick(['#1e3a8a', '#374151', '#0f172a', '#4b5563', '#365314']), jambes: pick(['#1f2937', '#111827', '#78716c']),
+              pancarte: Math.random() < 0.3 ? pick(PANCARTES_DROITE) : null, drapeau: Math.random() < 0.15, couleurDrapeau: '#1d4ed8' });
+          } else {
+            const noir = Math.random() < 0.15;
+            membres.push({ ...base, habit: noir ? '#111' : pick(MANIF), jambes: noir ? '#111' : pick(['#334155', '#1e293b', '#3f3f46']),
+              casque: noir ? '#111' : null, pancarte: !noir && Math.random() < 0.28 ? pick(PANCARTES) : null, drapeau: !noir && Math.random() < 0.12 });
+          }
         }
-        manifs.set(id, { angle, t0: t, tArr: Math.max(j.prochaineManif, t + 3), membres, phase: 'marche', tPhase: 0, banderole: pick(PANCARTES) });
+        manifs.set(id, { angle, t0: t, tArr: Math.max(j.prochaineManif, t + 3), membres, phase: 'marche', tPhase: 0, banderole: pick(reacs ? PANCARTES_DROITE : PANCARTES) });
       }
     }
     for (const id of [...villes.keys()]) if (!etat.joueurs[id]) villes.delete(id);
@@ -214,6 +236,26 @@
     ctx.fillStyle = '#4b5563'; ctx.fillRect(-7, -1, 6, 2);
     ctx.restore();
   }
+  function camion(x, y, dir) {
+    ctx.save(); ctx.translate(x, y); if (dir < 0) ctx.scale(-1, 1);
+    ctx.fillStyle = '#c1121f'; ctx.fillRect(-8, -8, 11, 7);
+    ctx.fillStyle = '#e63946'; ctx.fillRect(3, -6, 5, 5);
+    ctx.fillStyle = '#bde0fe'; ctx.fillRect(4.5, -5.3, 2.6, 2);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 2.6px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('SONO', -2.5, -3.6);
+    ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(-5, -0.8, 1.4, 0, 7); ctx.arc(4.5, -0.8, 1.4, 0, 7); ctx.fill();
+    // haut-parleur et notes de musique
+    ctx.fillStyle = '#333'; ctx.beginPath(); ctx.moveTo(-6, -8); ctx.lineTo(-8, -12); ctx.lineTo(-3, -12); ctx.lineTo(-4.5, -8); ctx.fill();
+    const k = (performance.now() / 600) % 1;
+    ctx.globalAlpha = 1 - k; ctx.font = '4px system-ui'; ctx.fillStyle = '#111'; ctx.fillText('♪', -5 - k * 4, -13 - k * 6); ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+  function ballon(x, y, ph) {
+    const b = Math.sin(ph * 3) * 1.5;
+    ctx.fillStyle = '#d62828'; ctx.beginPath(); ctx.ellipse(x, y - 14 + b, 7, 8.5, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 6px system-ui'; ctx.textAlign = 'center'; ctx.fillText('✊', x, y - 12 + b);
+    ctx.strokeStyle = '#7a5230'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x - 4, y - 7 + b); ctx.lineTo(x - 2, y - 2 + b); ctx.moveTo(x + 4, y - 7 + b); ctx.lineTo(x + 2, y - 2 + b); ctx.stroke();
+    ctx.fillStyle = '#a0522d'; ctx.fillRect(x - 2.5, y - 2.5 + b, 5, 3);
+  }
   function maison(m) {
     ctx.fillStyle = m.mur; ctx.fillRect(m.x - 4, m.y - 5, 8, 5);
     ctx.fillStyle = m.toit; ctx.beginPath(); ctx.moveTo(m.x - 5, m.y - 5); ctx.lineTo(m.x, m.y - 9); ctx.lineTo(m.x + 5, m.y - 5); ctx.fill();
@@ -221,8 +263,9 @@
   }
 
   function dessinerPerso(f, x, y, dir) {
-    const T = TENUES[f.type];
+    const T = tenueDe(f.camp, f.type);
     if (T && T.char) char(f, x, y, dir);
+    else if (T && T.camion) camion(x, y, dir);
     else bonhomme(f, x, y, T);
   }
 
@@ -258,9 +301,9 @@
       for (const k in v.forces) {
         for (const f of v.forces[k]) {
           if (k === 'rafale') {
-            f.orbite += dt * 1.1;
+            f.orbite += dt * (f.camp === 'gauche' ? 0.35 : 1.1);
             const x = v.cx + Math.cos(f.orbite) * (v.R + 18), y = v.cy - 10 + Math.sin(f.orbite) * (v.R + 8) * 0.6;
-            aDessiner.push([9999, () => avion(x, y, f.orbite + Math.PI / 2)]);
+            aDessiner.push([9999, () => f.camp === 'gauche' ? ballon(x, y - 6, f.orbite) : avion(x, y, f.orbite + Math.PI / 2)]);
             continue;
           }
           marcher(f, dt, v.R * 0.75, v.cx, v.cy);
@@ -308,7 +351,7 @@
         if (mf.tPhase > 5) { manifs.delete(id); continue; }
       }
       const alpha = mf.phase === 'fuite' ? clamp(1 - mf.tPhase / 5, 0, 1) : 1;
-      for (const b of mf.membres) aDessiner.push([b.y, () => { ctx.globalAlpha = alpha; bonhomme(b, b.x, b.y); ctx.globalAlpha = 1; }]);
+      for (const b of mf.membres) aDessiner.push([b.y, () => { ctx.globalAlpha = alpha; bonhomme(b, b.x, b.y, b.tenue); ctx.globalAlpha = 1; }]);
     }
 
     // Colonnes de troupes en marche
@@ -326,10 +369,11 @@
         const rang = Math.floor(i / 2), cote = i % 2 ? 1 : -1;
         const s = clamp(k * L - rang * 8, 0, L);
         const x = x1 + ux * s - uy * cote * 3.5, y = y1 + uy * s + ux * cote * 3.5;
-        const p = { type: u, bouge: s > 0 && s < L, phase: t * 12 + i, peau: PEAUX[i % PEAUX.length] };
-        if (i === 0 && u !== 'rafale' && u !== 'blinde') { p.drapeau = true; p.couleurDrapeau = a.couleur; }
+        const T = tenueDe(etat.joueurs[c.de].camp, u);
+        const p = { type: u, camp: etat.joueurs[c.de].camp, bouge: s > 0 && s < L, phase: t * 12 + i, peau: PEAUX[i % PEAUX.length], pancarte: T.pancarte && i % 3 === 2 ? PANCARTES_GAUCHE[i % PANCARTES_GAUCHE.length] : null };
+        if ((i === 0 || T.drapeau && i % 4 === 3) && u !== 'rafale' && u !== 'blinde') { p.drapeau = true; p.couleurDrapeau = i === 0 ? a.couleur : '#d62828'; p.pancarte = null; }
         if (c.retour && c.butin && i % 3 === 1) p.pancarte = '💰';
-        if (u === 'rafale') aDessiner.push([9999, () => avion(x, y - 25, Math.atan2(uy, ux))]);
+        if (u === 'rafale') aDessiner.push([9999, () => p.camp === 'gauche' ? ballon(x, y - 25, t) : avion(x, y - 25, Math.atan2(uy, ux))]);
         else aDessiner.push([y, () => dessinerPerso(p, x, y, dir)]);
       });
     }
