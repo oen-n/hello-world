@@ -34,7 +34,8 @@
   };
   const PANCARTES_GAUCHE = ['SOLIDARITÉ', 'GRÈVE !', 'ON LÂCHE RIEN', 'NON AU BÉTON', 'LUTTE !', 'TOUS ENSEMBLE'];
   const PANCARTES_DROITE = ['ORDRE !', 'SÉCURITÉ', 'MOINS D’IMPÔTS', 'LA FAMILLE', 'TOUS AU TRAVAIL', 'NON AUX ZAD', 'BÉTON = EMPLOI', 'VIVE LA CHASSE', 'EXPULSION !'];
-  const tenueDe = (camp, k) => (camp === 'gauche' ? TENUES_GAUCHE : TENUES)[k];
+  // tenue d'une unité ; celles ajoutées par l'IA apportent leurs propres couleurs
+  const tenueDe = (camp, k) => (camp === 'gauche' ? TENUES_GAUCHE : TENUES)[k] || (window.Moteur && window.Moteur.UNITES[k] && window.Moteur.UNITES[k].tenue);
 
   let svg, canvas, ctx, proj;
   const villes = new Map();     // joueurId -> { maisons, citoyens, forces }
@@ -88,8 +89,8 @@
       if (m && m.phase !== 'fuite') menace = m.angle;
       else if (attaque) { const a = etat.joueurs[attaque.de]; const [ax, ay] = proj(a.ville.lon, a.ville.lat); menace = Math.atan2(ay - cy, ax - cx); }
       if (v.camp !== j.camp) { v.forces = {}; v.camp = j.camp; }
-      for (const k in TENUES) {
-        const T = tenueDe(j.camp, k);
+      for (const k of Object.keys(window.Moteur.UNITES)) {
+        const T = tenueDe(j.camp, k); if (!T) continue;
         const n = Math.min(j.unites[k] || 0, T.cap);
         const liste = v.forces[k] || (v.forces[k] = []);
         while (liste.length < n) {
@@ -362,7 +363,7 @@
       const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L;
       const k = clamp((t - c.depart) / (c.arrivee - c.depart), 0, 1);
       const types = [];
-      for (const u of ['rafale', 'blinde', 'para', 'soldat', 'gendarme', 'crs', 'police']) for (let i = 0; i < Math.min(c.unites[u] || 0, 12); i++) types.push(u);
+      for (const u of Object.keys(c.unites)) for (let i = 0; i < Math.min(c.unites[u] || 0, 12); i++) types.push(u);
       const liste = types.slice(0, 36);
       const dir = ux >= 0 ? 1 : -1;
       liste.forEach((u, i) => {

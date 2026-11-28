@@ -106,7 +106,12 @@ Jeu entre potes, en ligne : `https://oen-n.github.io/hello-world/mairie/`
 - **vue « Ma ville »** en 3D isométrique style pixel : on démarre avec une mairie, un commissariat et deux routes, puis on construit soi-même routes, logements, parcs, caserne… case par case, avec habitants, voitures et forces de l'ordre qui circulent, et les manifs / attaques qui débarquent dans la ville ;
 - la carte de la région est remplie de petits bonhommes animés : habitants, policiers, CRS, soldats, blindés, manifestants avec pancartes, colonnes de troupes en marche (zoom avec la molette ou ＋／－) ;
 - après 3 minutes de trêve, on peut envoyer ses troupes piller les villes des autres ;
+- **🤖 l'IA du jeu** : dans l'onglet « IA & Infos » (ou « @ia … » dans le chat), chacun demande ce qu'il veut — un hôpital, des pompiers, une manif de licornes, une canicule… — et ça s'ajoute au jeu pour tout le monde (bâtiment à construire, troupe à recruter, événement, nouvelle manif). Les chiffres sont bornés par le moteur pour garder la partie équilibrée ;
 - le meilleur score à la fin du mandat gagne.
+
+### Brancher Claude (facultatif)
+
+Sans réglage, une petite IA intégrée comprend les demandes courantes. Pour une IA qui invente vraiment tout ce qu'on lui demande, **l'hôte** colle une clé API Claude (console.anthropic.com) dans l'onglet 🏆 Score → « Le cerveau de l'IA ». La clé reste dans le navigateur de l'hôte (jamais envoyée aux autres joueurs) et part directement chez Anthropic ; chaque demande coûte quelques centimes. Comme toute clé utilisée dans un navigateur, ne la mets que sur ton propre appareil, et crée-en une dédiée au jeu avec une limite de dépenses dans la console.
 
 Un joueur crée la partie (son navigateur sert de serveur, il garde la page ouverte), les autres entrent le code à 5 caractères. Connexion en pair-à-pair (PeerJS, `mairie/vendor/`). Pour tester seul dans plusieurs onglets : ajouter `?local` à l'adresse.
 
@@ -115,5 +120,6 @@ Un joueur crée la partie (son navigateur sert de serveur, il garde la page ouve
 | `mairie/engine.js` | Règles du jeu (économie, manifs, combats, robots) |
 | `mairie/ville.js` | Vue « Ma ville » isométrique (construction, habitants, voitures, manifs) |
 | `mairie/anim.js` | Petits bonhommes sur la carte de la région |
+| `mairie/ia.js` | L'IA du jeu (Claude via le SDK officiel `mairie/vendor/anthropic-sdk.js`, ou IA simple sans clé) |
 | `mairie/net.js` | Réseau (hôte / joueurs) |
 | `mairie/app.js`, `index.html`, `style.css` | Interface et carte |

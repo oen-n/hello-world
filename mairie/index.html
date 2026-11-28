@@ -99,6 +99,7 @@
       <li>⚔️ Attaquer une ville du camp d’en face donne <b>+20 % d’attaque</b> (motivation idéologique&nbsp;!).</li>
       <li>⚔️ Après la trêve de 3 minutes, envoie tes troupes <b>piller les villes de tes potes</b>. L’attaque doit dépasser leur défense. Attention : les troupes parties ne défendent plus ta ville&nbsp;!</li>
       <li>🛡️ Une ville pillée est protégée 90 secondes.</li>
+      <li>🤖 <b>L’IA du jeu</b> : dans l’onglet « IA &amp; Infos » (ou en écrivant « @ia … » dans le chat), demandez-lui d’ajouter ce que vous voulez — un bâtiment, une troupe, un événement, une nouvelle manif — et ça apparaît dans le jeu pour tout le monde.</li>
       <li>🏆 À la fin du mandat, le plus gros score gagne (habitants, bâtiments, manifs repoussées, victoires, butin).</li>
     </ul>
   </details>
@@ -142,13 +143,17 @@
         <button data-onglet="forces">👮 Forces</button>
         <button data-onglet="attaque">⚔️ Attaque</button>
         <button data-onglet="classement">🏆 Score</button>
-        <button data-onglet="journal">📰 Infos <i id="badge-chat" hidden></i></button>
+        <button data-onglet="journal">🤖 IA &amp; Infos <i id="badge-chat" hidden></i></button>
       </nav>
       <div id="o-ville" class="onglet"></div>
       <div id="o-forces" class="onglet" hidden></div>
       <div id="o-attaque" class="onglet" hidden></div>
       <div id="o-classement" class="onglet" hidden></div>
       <div id="o-journal" class="onglet" hidden>
+        <form id="ia-form" class="ia-box">
+          <label for="ia-txt">🤖 <b>Demande à l’IA d’ajouter un truc au jeu</b><small>Ex. : « un hôpital », « des pompiers », « une manif de licornes », « une canicule »…</small></label>
+          <div><input id="ia-txt" maxlength="300" placeholder="Ajoute…" autocomplete="off"><button>✨ Demander</button></div>
+        </form>
         <div id="journal"></div>
         <form id="chat-form"><input id="chat-txt" maxlength="200" placeholder="Chambrer les autres maires…" autocomplete="off"><button>Envoyer</button></form>
       </div>
@@ -171,6 +176,7 @@
 <script src="engine.js"></script>
 <script src="anim.js"></script>
 <script src="ville.js"></script>
+<script src="ia.js"></script>
 <script src="net.js"></script>
 <script src="app.js"></script>
 </body>

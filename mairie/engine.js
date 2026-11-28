@@ -100,7 +100,8 @@
   const campDe = j => CAMPS[j.camp] || CAMPS.droite;
   const infoBat = (j, k) => ({ ...BATIMENTS[k], ...(campDe(j).bat[k] || {}) });
   const infoUnite = (j, k) => ({ ...UNITES[k], ...(campDe(j).unites[k] || {}) });
-  const menacesDe = j => campDe(j).menaces || MANIFS;
+  let menacesAjoutees = { gauche: [], droite: [] };
+  const menacesDe = j => (campDe(j).menaces || MANIFS).concat(menacesAjoutees[j.camp === 'gauche' ? 'gauche' : 'droite'] || []);
   const BONUS_IDEOLOGIE = 1.2; // +20 % quand on attaque le camp d'en face
   const EMBLEMES = ['🏛️', '🦁', '🐓', '⚓', '🌻', '🏰', '🍷', '🐟', '🌹', '✊', '🦅', '⚜️', '🐗', '🍀', '⭐', '🔥'];
 
@@ -284,10 +285,92 @@
     if (s.journal.length > 120) s.journal.splice(0, s.journal.length - 120);
   }
 
+  // ----- Contenu ajouté pendant la partie par l'IA -----
+  // Les bâtiments ajoutés ont des effets simples, bornés, qui s'additionnent.
+  function effetsAjouts(j) {
+    const e = { humeur: 0, impots: 0, habitants: 0, defense: 0, manifs: 0 };
+    for (const k in BATIMENTS) {
+      const B = BATIMENTS[k], n = j.bat[k] || 0;
+      if (!B.ia || !n) continue;
+      for (const f in e) e[f] += (B.effets[f] || 0) * n;
+    }
+    return e;
+  }
+  const couleurOk = (c, d) => /^#[0-9a-fA-F]{6}$/.test(c || '') ? c : d;
+  const texte = (t, n, d = '') => String(t || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n) || d;
+  const emojiOk = (e, d) => { const t = String(e || '').trim(); return t && [...t].length <= 4 && !/[A-Za-z0-9<>]/.test(t) ? t : d; };
+  const num = (v, a, b, d) => { v = Number(v); return isFinite(v) ? clamp(v, a, b) : d; };
+  const idDe = (prefixe, nom, exist) => { let base = prefixe + '_' + nom.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 20); let id = base, i = 2; while (exist[id]) id = base + '_' + i++; return id; };
+  const FORMES = ['maison', 'immeuble', 'hangar', 'tour', 'dome', 'tente', 'arbre'];
+
+  // Ajoute au jeu ce que l'IA a proposé, en bornant tous les chiffres (l'IA ne peut pas casser l'équilibre).
+  function ajouterContenu(s, prop, demandeurId) {
+    s.mods = s.mods || { batiments: {}, unites: {}, menaces: { gauche: [], droite: [] } };
+    const dem = s.joueurs[demandeurId], fait = [];
+    const campOk = c => (c === 'gauche' || c === 'droite') ? c : 'tous';
+    for (const b of (prop.batiments || []).slice(0, 3)) {
+      if (Object.keys(s.mods.batiments).length >= 25) break;
+      const nom = texte(b.nom, 24); if (!nom) continue;
+      const ef = b.effets || {};
+      const def = {
+        ia: true, nom, emoji: emojiOk(b.emoji, '🏢'), desc: texte(b.description, 140, 'Ajouté par l’IA.'),
+        prix: Math.round(num(b.prix, 50, 3000, 300)), max: Math.round(num(b.max, 1, 10, 3)), croissance: 1.4, camp: campOk(b.camp),
+        effets: { humeur: num(ef.humeur, -10, 12, 0), impots: num(ef.impots_pct, -10, 15, 0) / 100, habitants: Math.round(num(ef.habitants, 0, 1200, 0)), defense: num(ef.defense_pct, 0, 20, 0) / 100, manifs: num(ef.manifs_pct, -12, 0, 0) / 100 },
+        apparence: { forme: FORMES.includes((b.apparence || {}).forme) ? b.apparence.forme : 'hangar', mur: couleurOk((b.apparence || {}).couleur_mur, '#d9d4c7'), toit: couleurOk((b.apparence || {}).couleur_toit, '#8a8578'), hauteur: Math.round(num((b.apparence || {}).hauteur, 4, 30, 12)) },
+      };
+      // un bâtiment doit avoir un vrai prix : plus il est fort, plus il coûte
+      const force = Math.abs(def.effets.humeur) * 25 + def.effets.impots * 3000 + def.effets.habitants * 0.4 + def.effets.defense * 3000 + -def.effets.manifs * 3000;
+      def.prix = Math.max(def.prix, Math.round(force));
+      const id = idDe('ia', nom, BATIMENTS);
+      s.mods.batiments[id] = def; fait.push(`${def.emoji} ${nom}`);
+    }
+    for (const u of (prop.unites || []).slice(0, 3)) {
+      if (Object.keys(s.mods.unites).length >= 15) break;
+      const nom = texte(u.nom, 24); if (!nom) continue;
+      const atk = Math.round(num(u.attaque, 0, 80, 5)), def = Math.round(num(u.defense, 0, 50, 5));
+      const prixMin = Math.round((atk + def) * 18);
+      const req = ['commissariat', 'caserne'].includes(u.batiment_requis) ? [u.batiment_requis, Math.round(num(u.niveau_requis, 1, 5, 1))] : null;
+      const t = u.tenue || {};
+      const d = {
+        ia: true, nom, emoji: emojiOk(u.emoji, '🧑'), prix: Math.max(prixMin, Math.round(num(u.prix, 30, 4000, 200))), atk, def,
+        entretien: Math.round(Math.max(num(u.entretien, 0.1, 10, 1), (atk + def) * 0.045) * 100) / 100, req, camp: campOk(u.camp),
+        tenue: { habit: couleurOk(t.couleur_habit, '#6d6875'), jambes: couleurOk(t.couleur_jambes, '#334155'), casque: t.couleur_casque ? couleurOk(t.couleur_casque, null) : null, cap: 10, vitesse: 12 },
+      };
+      const id = idDe('iu', nom, UNITES);
+      s.mods.unites[id] = d; fait.push(`${d.emoji} ${nom}`);
+    }
+    for (const m of (prop.menaces || []).slice(0, 3)) {
+      const txt = texte(m.texte, 70); if (!txt) continue;
+      const camps = m.camp === 'gauche' || m.camp === 'droite' ? [m.camp] : ['gauche', 'droite'];
+      for (const c of camps) if (s.mods.menaces[c].length < 30) s.mods.menaces[c].push(txt);
+      fait.push(`📢 « ${txt} »`);
+    }
+    for (const e of (prop.evenements || []).slice(0, 2)) {
+      const titre = texte(e.titre, 80); if (!titre) continue;
+      const ef = e.effets || {};
+      const cibles = Object.values(s.joueurs).filter(j => e.cible === 'demandeur' ? j.id === demandeurId : e.cible === 'gauche' || e.cible === 'droite' ? j.camp === e.cible : true);
+      const ar = Math.round(num(ef.argent, -1500, 2000, 0)), hu = num(ef.humeur, -15, 15, 0), hab = Math.round(num(ef.habitants, -1500, 1500, 0));
+      for (const j of cibles) { j.argent += ar; j.humeur = clamp(j.humeur + hu, 0, 100); j.pop = Math.max(200, j.pop + hab); }
+      const det = [ar && `${ar > 0 ? '+' : ''}${ar} €`, hu && `${hu > 0 ? '+' : ''}${Math.round(hu)} humeur`, hab && `${hab > 0 ? '+' : ''}${hab} habitants`].filter(Boolean).join(', ');
+      log(s, `🎲 Événement : ${titre}${det ? ` (${det}, pour ${e.cible === 'demandeur' && dem ? dem.ville.nom : e.cible === 'gauche' ? 'les villes de gauche' : e.cible === 'droite' ? 'les villes de droite' : 'tout le monde'})` : ''}`, null);
+      fait.push(`🎲 ${titre}`);
+    }
+    appliquerMods(s);
+    return fait;
+  }
+  // Recopie le contenu ajouté dans les tables du jeu (chez l'hôte et chez chaque joueur)
+  function appliquerMods(s) {
+    if (!s || !s.mods) return;
+    menacesAjoutees = s.mods.menaces;
+    for (const k in s.mods.batiments) if (!BATIMENTS[k]) BATIMENTS[k] = s.mods.batiments[k];
+    for (const k in s.mods.unites) if (!UNITES[k]) UNITES[k] = s.mods.unites[k];
+  }
+  const autoriseCamp = (j, X) => !X.camp || X.camp === 'tous' || X.camp === (j.camp || 'droite');
+
   function puissanceDef(j) {
     let d = 0;
     for (const k in UNITES) d += UNITES[k].def * (j.unites[k] || 0);
-    return d * (1 + 0.1 * j.bat.commissariat + 0.15 * j.bat.barricades);
+    return d * (1 + 0.1 * j.bat.commissariat + 0.15 * j.bat.barricades + effetsAjouts(j).defense);
   }
   function puissanceAtk(unites) {
     let a = 0;
@@ -302,14 +385,14 @@
     return h;
   }
   function revenu(j) {
-    return j.pop / 100 * IMPOTS[j.impots].mult * (0.5 + j.humeur / 100) * (1 + 0.15 * (j.bat.mairie - 1) + 0.05 * (j.bat.ecole || 0) + 0.08 * (j.bat.usine || 0));
+    return j.pop / 100 * IMPOTS[j.impots].mult * (0.5 + j.humeur / 100) * (1 + 0.15 * (j.bat.mairie - 1) + 0.05 * (j.bat.ecole || 0) + 0.08 * (j.bat.usine || 0) + effetsAjouts(j).impots);
   }
   function entretien(j) {
     let e = 0;
     for (const k in UNITES) e += UNITES[k].entretien * (j.unites[k] || 0);
     return e;
   }
-  function popMax(j) { return 1000 + 400 * j.bat.logements + 500 * (j.bat.stade || 0); }
+  function popMax(j) { return 1000 + 400 * j.bat.logements + 500 * (j.bat.stade || 0) + effetsAjouts(j).habitants; }
   function score(j) {
     let b = 0; for (const k in j.bat) b += j.bat[k];
     return Math.round(j.pop / 10 + b * 25 + j.stats.victoires * 150 + j.stats.manifsGagnees * 40 + j.stats.pille / 20);
@@ -317,7 +400,7 @@
   function forceManif(s, j) {
     const min = s.t / 60;
     const base = 14 + min * 9 + Math.pow(min, 1.5) * 1.6;
-    return base * (1 + (60 - j.humeur) / 80) * (1 - 0.08 * j.bat.cameras) * (0.5 + j.pop / 4000);
+    return base * (1 + (60 - j.humeur) / 80) * Math.max(0.3, 1 - 0.08 * j.bat.cameras + effetsAjouts(j).manifs) * (0.5 + j.pop / 4000);
   }
 
   // ----- Actions des joueurs -----
@@ -327,6 +410,7 @@
     switch (a.type) {
       case 'construire': {
         if (!BATIMENTS[a.bat]) return { ok: false };
+        if (!autoriseCamp(j, BATIMENTS[a.bat])) return { ok: false, msg: 'Réservé à l’autre camp !' };
         const B = infoBat(j, a.bat), g = grilleDe(j);
         const niv = j.bat[a.bat] || 0;
         if (niv >= B.max) return { ok: false, msg: 'Maximum atteint.' };
@@ -366,12 +450,13 @@
       }
       case 'recruter': {
         if (!UNITES[a.unite]) return { ok: false };
+        if (!autoriseCamp(j, UNITES[a.unite])) return { ok: false, msg: 'Réservé à l’autre camp !' };
         const U = infoUnite(j, a.unite);
         if (U.req && j.bat[U.req[0]] < U.req[1]) return { ok: false, msg: `Il faut ${U.req[1]} × ${infoBat(j, U.req[0]).nom}.` };
         const n = clamp(Math.floor(a.n || 1), 1, 100);
         const nb = Math.min(n, Math.floor(j.argent / U.prix));
         if (nb < 1) return { ok: false, msg: 'Pas assez d’argent.' };
-        j.argent -= nb * U.prix; j.unites[a.unite] += nb;
+        j.argent -= nb * U.prix; j.unites[a.unite] = (j.unites[a.unite] || 0) + nb;
         return { ok: true, msg: `${U.emoji} +${nb} ${U.nom}` };
       }
       case 'impots': {
@@ -398,7 +483,7 @@
       }
       case 'chat': {
         const txt = String(a.txt || '').slice(0, 200).trim();
-        if (txt) { s.chat.push({ t: Math.round(s.t), de: j.nom, couleur: j.couleur, txt }); if (s.chat.length > 80) s.chat.shift(); }
+        if (txt) { s.chat.push({ id: s.prochainId++, t: Math.round(s.t), de: j.nom, couleur: j.couleur, txt }); if (s.chat.length > 80) s.chat.shift(); }
         return { ok: true };
       }
     }
@@ -530,6 +615,7 @@
 
   // ----- Avance le temps de dt secondes -----
   function tick(s, dt) {
+    appliquerMods(s);
     if (s.fini) return;
     dt *= s.vitesse;
     s.t += dt;
@@ -543,7 +629,7 @@
         j.argent = Math.max(j.argent, -200);
       }
       grilleDe(j);
-      const cible = clamp(55 + 8 * j.bat.fetes + (j.bat.parc || 0) + 3 * (j.bat.ecole || 0) - 5 * (j.bat.usine || 0) + 8 * (j.bat.stade || 0) + humeurImpots(j, j.impots), 0, 100);
+      const cible = clamp(55 + 8 * j.bat.fetes + (j.bat.parc || 0) + 3 * (j.bat.ecole || 0) - 5 * (j.bat.usine || 0) + 8 * (j.bat.stade || 0) + effetsAjouts(j).humeur + humeurImpots(j, j.impots), 0, 100);
       j.humeur += (cible - j.humeur) * 0.02 * dt;
       const max = popMax(j);
       if (j.pop < max) j.pop += (max - j.pop) * 0.012 * dt * clamp(j.humeur / 60, 0.1, 1.5);
@@ -574,7 +660,7 @@
 
   const api = {
     VILLES, BATIMENTS, UNITES, IMPOTS, MANIFS, CAMPS, EMBLEMES, COULEURS, GEO, BONUS_IDEOLOGIE,
-    proj, projInverse, dansRegion, campDe, infoBat, infoUnite, humeurImpots,
+    proj, projInverse, ajouterContenu, appliquerMods, autoriseCamp, effetsAjouts, dansRegion, campDe, infoBat, infoUnite, humeurImpots,
     nouvellePartie, ajouterJoueur, action, tick, classement,
     puissanceDef, puissanceAtk, revenu, entretien, popMax, score, forceManif, prixBatiment, maxBatiment, distanceKm, dureeTrajet, grilleDe, auBordDuneRoute, cle, PRIX_ROUTE, EMPRISE, casesDe,
   };

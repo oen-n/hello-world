@@ -145,6 +145,7 @@
           hote.envoyer(peer, { t: 'etat', s });
         } else if (m.t === 'act') {
           const id = peers.get(peer); if (!id) return;
+          if (m.a && m.a.type === 'demande') { const r = traiterDemande(id, m.a.txt); if (r) hote.envoyer(peer, { t: 'res', r }); return; }
           const r = M.action(s, id, m.a);
           if (r && r.msg) hote.envoyer(peer, { t: 'res', r });
         }
@@ -182,14 +183,39 @@
       onMessage(m) {
         if (!m) return;
         if (m.t === 'bienvenue') monId = m.id;
-        else if (m.t === 'etat') { etat = m.s; recuA = performance.now(); if (premiere) { premiere = false; afficherJeu(); } rendre(); }
+        else if (m.t === 'etat') { etat = m.s; M.appliquerMods(etat); recuA = performance.now(); if (premiere) { premiere = false; afficherJeu(); } rendre(); }
         else if (m.t === 'res') toast(m.r.msg, !m.r.ok);
       },
     });
     setTimeout(() => { if (premiere && !R.LOCAL) $('#accueil-msg').textContent += ' (ça peut prendre quelques secondes)'; }, 4000);
   }
 
+  // ---------- L'IA du jeu (chez l'hôte) ----------
+  const dernieresDemandes = {};
+  let fileIA = Promise.resolve();
+  function traiterDemande(id, txt) {
+    const s = etat, j = s && s.joueurs[id];
+    txt = String(txt || '').replace(/^\s*@?ia\b[\s,:]*/i, '').trim().slice(0, 300);
+    if (!j || !txt) return { ok: false, msg: 'Écris ce que tu veux ajouter.' };
+    const attente = 25 - (performance.now() - (dernieresDemandes[id] || -1e9)) / 1000;
+    if (attente > 0) return { ok: false, msg: `L’IA souffle un peu : réessaie dans ${Math.ceil(attente)} s.` };
+    dernieresDemandes[id] = performance.now();
+    const dire = t => { s.chat.push({ id: s.prochainId++, t: Math.round(s.t), de: '🤖 IA', couleur: '#7c3aed', txt: t }); if (s.chat.length > 80) s.chat.shift(); };
+    s.chat.push({ id: s.prochainId++, t: Math.round(s.t), de: j.nom, couleur: j.couleur, txt: '🤖 ' + txt });
+    dire('Je réfléchis à ta demande, ' + j.nom + '… 🤔');
+    fileIA = fileIA.then(async () => {
+      const r = await window.IA.demander(s, j, txt);
+      const fait = M.ajouterContenu(s, r, id);
+      dire((r.reponse || '').slice(0, 300) || (fait.length ? 'C’est ajouté !' : 'Je n’ai rien pu ajouter.'));
+      if (fait.length) s.journal.push({ id: s.prochainId++, t: Math.round(s.t), txt: `🤖 Nouveauté demandée par ${j.nom} : ${fait.join(', ')}`, pour: null });
+      if (r.erreur && estHote) toast(`⚠️ IA Claude : ${r.erreur}. L’IA simple a pris le relais.`, true);
+      rendre(true);
+    }).catch(e => { console.warn(e); dire('Oups, je n’ai pas réussi. Réessaie !'); });
+    return { ok: true, msg: '🤖 Demande envoyée à l’IA !' };
+  }
+
   function agir(a) {
+    if (a.type === 'demande') { if (estHote) { const r = traiterDemande(monId, a.txt); if (r) toast(r.msg, !r.ok); } else client.envoyer({ t: 'act', a }); return; }
     if (estHote) { const r = M.action(etat, monId, a); if (r && r.msg) toast(r.msg, !r.ok); rendre(); }
     else client.envoyer({ t: 'act', a });
   }
@@ -226,7 +252,12 @@
   $('#chat-form').onsubmit = e => {
     e.preventDefault();
     const t = $('#chat-txt').value.trim(); if (!t) return;
-    agir({ type: 'chat', txt: t }); $('#chat-txt').value = '';
+    agir(/^\s*@?ia\b/i.test(t) ? { type: 'demande', txt: t } : { type: 'chat', txt: t }); $('#chat-txt').value = '';
+  };
+  $('#ia-form').onsubmit = e => {
+    e.preventDefault();
+    const t = $('#ia-txt').value.trim(); if (!t) return;
+    agir({ type: 'demande', txt: t }); $('#ia-txt').value = '';
   };
 
   // Clics dans les panneaux (délégation, car le contenu est redessiné souvent)
@@ -236,6 +267,8 @@
     if (d.act === 'construire') { if (d.bat === 'mairie') agir({ type: 'construire', bat: 'mairie' }); else { choisirOutil(d.bat); toast('Touche une case verte au bord d’une route pour construire.'); } }
     else if (d.act === 'voir') { idVu = d.id; choisirVue('ville'); }
     else if (d.act === 'outil') choisirOutil(d.outil === outil ? null : d.outil || null);
+    else if (d.act === 'cle-ia' && estHote) { const v = $('#cle-ia').value.trim(); if (!v) { toast('Colle d’abord ta clé.', true); return; } window.IA.enregistrerCle(v); toast('🧠 Claude est branché !'); rendre(true); }
+    else if (d.act === 'cle-ia-off' && estHote) { window.IA.enregistrerCle(''); toast('IA simple réactivée.'); rendre(true); }
     else if (d.act === 'recruter') agir({ type: 'recruter', unite: d.unite, n: +d.n });
     else if (d.act === 'impots') agir({ type: 'impots', niveau: d.niveau });
     else if (d.act === 'cible') { cibleAttaque = d.id; choisirOnglet('attaque'); }
@@ -446,7 +479,7 @@
     if (onglet === 'ville') rendreVille(moi);
     else if (onglet === 'forces') rendreForces(moi);
     else if (onglet === 'attaque') rendreAttaque(moi);
-    else if (onglet === 'classement') rendreClassement();
+    else if (onglet === 'classement' && document.activeElement !== $('#cle-ia')) rendreClassement();
     rendreJournal();
     if (etat.chat.length > dernierChat && onglet !== 'journal') $('#badge-chat').hidden = false;
 
@@ -469,11 +502,12 @@
       <h3>🏗️ Construire</h3><p class="petit">Choisis un bâtiment puis touche une case au bord d’une route dans ta ville. 🛣️ Les routes coûtent ${M.PRIX_ROUTE} €.</p>
       <div class="choix"><button data-act="outil" data-outil="route" class="${outil === 'route' ? 'actif' : ''}">🛣️ Route</button><button data-act="outil" data-outil="detruire" class="${outil === 'detruire' ? 'actif' : ''}">🚜 Démolir</button></div><div class="liste">`;
     for (const k in M.BATIMENTS) {
+      if (!M.autoriseCamp(moi, M.BATIMENTS[k])) continue;
       const B = M.infoBat(moi, k), n = moi.bat[k] || 0, p = M.prixBatiment(k, n);
       const lim = M.maxBatiment(moi, k), max = n >= B.max, bloque = !max && n >= lim;
       const niv = k === 'mairie' ? `niv. ${n}` : `× ${n}`;
       const label = max ? 'Max' : bloque ? '🔒 Mairie' : k === 'mairie' ? '⬆️ ' + fmt(p) + ' €' : (outil === k ? '✋ ' : '🔨 ') + fmt(p) + ' €';
-      h += `<div class="ligne${outil === k ? ' moi' : ''}"><div class="ico">${B.emoji}</div><div class="txt"><b>${B.nom}</b> <span class="niv">${niv}</span><small>${B.desc}</small></div>
+      h += `<div class="ligne${outil === k ? ' moi' : ''}"><div class="ico">${esc(B.emoji)}</div><div class="txt"><b>${esc(B.nom)}</b> <span class="niv">${niv}</span>${B.ia ? ' <span class="tag-ia">🤖 IA</span>' : ''}<small>${esc(B.desc)}</small></div>
         <button data-act="${outil === k ? 'outil' : 'construire'}" data-bat="${k}" data-outil="" ${max || bloque || (moi.argent < p && outil !== k) ? 'disabled' : ''}>${label}</button></div>`;
     }
     $('#o-ville').innerHTML = h + '</div>';
@@ -482,9 +516,10 @@
   function rendreForces(moi) {
     let h = `<p class="petit">Défense totale : <b>${fmt(M.puissanceDef(moi))}</b> (bonus ${M.infoBat(moi, 'commissariat').nom.toLowerCase()} + barricades : +${Math.round((0.1 * moi.bat.commissariat + 0.15 * moi.bat.barricades) * 100)} %). Prochaine attaque ${M.campDe(moi).de} : force ≈ ${fmt(M.forceManif(etat, moi))}.</p><div class="liste">`;
     for (const k in M.UNITES) {
+      if (!M.autoriseCamp(moi, M.UNITES[k])) continue;
       const U = M.infoUnite(moi, k);
       const ok = !U.req || moi.bat[U.req[0]] >= U.req[1];
-      h += `<div class="ligne${ok ? '' : ' verrou'}"><div class="ico">${U.emoji}</div><div class="txt"><b>${U.nom}</b> <span class="niv">× ${moi.unites[k]}</span>
+      h += `<div class="ligne${ok ? '' : ' verrou'}"><div class="ico">${esc(U.emoji)}</div><div class="txt"><b>${esc(U.nom)}</b> <span class="niv">× ${moi.unites[k] || 0}</span>${U.ia ? ' <span class="tag-ia">🤖 IA</span>' : ''}
         <small>⚔️ ${U.atk} · 🛡️ ${U.def} · ${fmt(U.prix)} € · entretien ${U.entretien} €/s${ok ? '' : ` · 🔒 ${U.req[1]} × ${M.infoBat(moi, U.req[0]).nom}`}</small></div>
         <div class="btns"><button data-act="recruter" data-unite="${k}" data-n="1" ${!ok || moi.argent < U.prix ? 'disabled' : ''}>+1</button><button data-act="recruter" data-unite="${k}" data-n="5" ${!ok || moi.argent < U.prix * 5 ? 'disabled' : ''}>+5</button></div></div>`;
     }
@@ -554,7 +589,11 @@
         <div class="score">${fmt(j.score)}</div></div>`;
     });
     h += '</div>';
-    if (estHote) h += `<p class="petit">Tu es l’hôte : garde cette page ouverte. Code : <b>${etat.code}</b></p><button class="secondaire" data-act="bots">🤖 Ajouter un maire robot</button>`;
+    if (estHote) h += `<p class="petit">Tu es l’hôte : garde cette page ouverte. Code : <b>${etat.code}</b></p><button class="secondaire" data-act="bots">🤖 Ajouter un maire robot</button>
+      <div class="cle-ia"><h3>🧠 Le cerveau de l’IA</h3>
+      <p class="petit">${window.IA.cle() ? '✅ <b>Claude est branché</b> : l’IA invente vraiment ce que les potes demandent.' : '⚙️ IA simple intégrée (sans clé) : elle comprend les demandes courantes. Pour une IA vraiment maligne, colle une clé API Claude (console.anthropic.com).'}</p>
+      <p class="petit">La clé reste <b>uniquement sur cet appareil</b> (jamais envoyée aux potes). Chaque demande coûte quelques centimes sur ton compte Anthropic.</p>
+      <div class="choix"><input id="cle-ia" type="password" placeholder="sk-ant-…" autocomplete="off" value=""><button data-act="cle-ia">${window.IA.cle() ? 'Changer' : 'Brancher'}</button>${window.IA.cle() ? '<button data-act="cle-ia-off" class="secondaire">Débrancher</button>' : ''}</div></div>`;
     $('#o-classement').innerHTML = h;
   }
 
@@ -572,8 +611,8 @@
     }
     dernierIdVu = maxId;
     if (onglet !== 'journal') return;
-    const tous = [...lignes.map(l => ({ t: l.t, h: `<p>${esc(l.txt)}</p>` })), ...etat.chat.map(c => ({ t: c.t, h: `<p class="chat"><b style="color:${c.couleur}">${esc(c.de)} :</b> ${esc(c.txt)}</p>` }))];
-    tous.sort((a, b) => b.t - a.t);
+    const tous = [...lignes.map(l => ({ t: l.t, id: l.id || 0, h: `<p>${esc(l.txt)}</p>` })), ...etat.chat.map(c => ({ t: c.t, id: c.id || 0, h: `<p class="chat"><b style="color:${c.couleur}">${esc(c.de)} :</b> ${esc(c.txt)}</p>` }))];
+    tous.sort((a, b) => b.t - a.t || b.id - a.id);
     const el = $('#journal');
     el.innerHTML = tous.slice(0, 80).map(x => `<div><span class="heure">${Math.floor(x.t / 60)}:${String(x.t % 60).padStart(2, '0')}</span>${x.h}</div>`).join('');
     dernierChat = etat.chat.length;

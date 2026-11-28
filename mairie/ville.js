@@ -291,6 +291,29 @@
         }
         break;
       }
+      default: {
+        const B = window.Moteur.BATIMENTS[type];
+        if (!B || !B.apparence) break;
+        const A = B.apparence, h = A.hauteur, sombre = c => '#' + c.slice(1).match(/../g).map(x => Math.max(0, parseInt(x, 16) - 40).toString(16).padStart(2, '0')).join('');
+        let haut;
+        if (A.forme === 'arbre') { arbre(cx - 0.2, cy - 0.1, t, 1.2); arbre(cx + 0.2, cy + 0.15, t, 1); haut = iso(cx, cy); haut = [haut[0], haut[1] - 14]; }
+        else if (A.forme === 'tente' || A.forme === 'dome') {
+          const [x, y] = iso(cx, cy);
+          if (A.forme === 'dome') { const b = bloc(cx, cy, 0.8, 0.8, 4, A.mur, A.mur, sombre(A.mur)); ctx.fillStyle = A.toit; ctx.beginPath(); ctx.ellipse(x, b.N[1] + 6, 11, h * 0.6, 0, Math.PI, 0); ctx.fill(); haut = [x, y - 4 - h * 0.6]; }
+          else { const W = iso(cx - 0.4, cy + 0.4), S = iso(cx + 0.4, cy + 0.4), E = iso(cx + 0.4, cy - 0.4), A2 = [x, y - h]; poly([A2, W, S], A.mur); poly([A2, S, E], A.toit); haut = A2; }
+        } else {
+          const tailles = { maison: [0.62, 0.62], immeuble: [0.76, 0.76], hangar: [0.9, 0.7], tour: [0.42, 0.42] }[A.forme] || [0.8, 0.8];
+          const b = bloc(cx, cy, tailles[0], tailles[1], h, A.toit, A.mur, sombre(A.mur));
+          if (A.forme === 'maison') toit2pans(b, 6, A.toit, sombre(A.toit), sombre(A.mur));
+          fenetres(b.Wb, b.Sb, h, Math.max(1, Math.floor(h / 7)), A.forme === 'tour' ? 1 : 3, jour);
+          fenetres(b.Sb, b.Eb, h, Math.max(1, Math.floor(h / 7)), A.forme === 'tour' ? 1 : 2, jour);
+          haut = b.N;
+        }
+        // l'emoji du bâtiment flotte au-dessus, comme une enseigne
+        ctx.save(); ctx.font = '9px system-ui, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(B.emoji, haut[0], haut[1] - 3 + Math.sin(t * 2 + gx) * 1); ctx.restore();
+        break;
+      }
     }
   }
 
@@ -389,12 +412,12 @@
     // forces de l'ordre
     const maison = type => { const k = Object.keys(g.cases).filter(c => g.cases[c] === type); return k.length ? k[0].split(',').map(Number) : null; };
     const mairie = maison('mairie') || [g.taille / 2, g.taille / 2];
-    for (const k of ['police', 'crs', 'gendarme', 'soldat', 'para', 'blinde', 'rafale']) {
-      const T = D.tenueDe(j.camp, k);
+    for (const k of Object.keys(window.Moteur.UNITES)) {
+      const T = D.tenueDe(j.camp, k); if (!T) continue;
       const n = Math.min(j.unites[k] || 0, T.cap);
       const l = forces[k] || (forces[k] = []);
       if (l.length && l[0].camp !== j.camp) l.length = 0;
-      const base = (['soldat', 'para', 'blinde', 'rafale'].includes(k) ? maison('caserne') : maison('commissariat')) || mairie;
+      const base = (['soldat', 'para', 'blinde', 'rafale'].includes(k) || (window.Moteur.UNITES[k].req || [])[0] === 'caserne' ? maison('caserne') : maison('commissariat')) || mairie;
       while (l.length < n) {
         const a = nouvelAgent(g, routes.filter(([x, y]) => Math.abs(x - base[0]) + Math.abs(y - base[1]) < 6), rnd(0.5, 0.7));
         if (!routes.length) { a.x = base[0] + 0.5 + rnd(-1, 1); a.y = base[1] + 1.5; }
@@ -591,7 +614,7 @@
         depart = entreeVers(g, etat, etat.joueurs[c.vers], j); arrivee = [mairie[0] + 0.5, mairie[1] + 0.5]; k2 = (k - 0.55) / 0.45;
       } else continue;
       const types = [];
-      for (const u of ['blinde', 'para', 'soldat', 'gendarme', 'crs', 'police', 'rafale']) for (let i = 0; i < Math.min(c.unites[u] || 0, 10); i++) types.push(u);
+      for (const u of Object.keys(c.unites)) for (let i = 0; i < Math.min(c.unites[u] || 0, 10); i++) types.push(u);
       const dx = arrivee[0] - depart[0], dy = arrivee[1] - depart[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
       types.slice(0, 30).forEach((u, i) => {
         const rang = Math.floor(i / 2), cote = i % 2 ? 1 : -1;
