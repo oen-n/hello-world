@@ -100,7 +100,8 @@ Nouvelle appli : ajouter une ligne dans `APPLIS` (`reseaux.js`).
 
 Jeu entre potes, en ligne : `https://oen-n.github.io/hello-world/mairie/`
 
-- Chacun est maire d'une commune française : impôts, bâtiments, police, armée ;
+- Chacun est maire d'une commune des Pays de la Loire (Nantes, Angers, Le Mans, Laval, La Roche-sur-Yon…) : impôts, bâtiments, police, armée ;
+- la carte est remplie de petits bonhommes animés : habitants, policiers, CRS, soldats, blindés, manifestants avec pancartes, colonnes de troupes en marche (zoom avec la molette ou ＋／－) ;
 - des manifs arrivent régulièrement : il faut une défense assez forte pour les disperser ;
 - après 3 minutes de trêve, on peut envoyer ses troupes piller les villes des autres ;
 - le meilleur score à la fin du mandat gagne.
@@ -110,5 +111,6 @@ Un joueur crée la partie (son navigateur sert de serveur, il garde la page ouve
 | Fichier | Rôle |
 |---|---|
 | `mairie/engine.js` | Règles du jeu (économie, manifs, combats, robots) |
+| `mairie/anim.js` | Animation des petits bonhommes |
 | `mairie/net.js` | Réseau (hôte / joueurs) |
 | `mairie/app.js`, `index.html`, `style.css` | Interface et carte |

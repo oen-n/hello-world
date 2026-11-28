@@ -28,7 +28,7 @@
   const fVille = $('#f-ville');
   [...M.VILLES].sort((a, b) => a.nom.localeCompare(b.nom)).forEach(v => fVille.add(new Option(v.nom, v.nom)));
   $('#f-nom').value = store.get('mlm-nom') || '';
-  fVille.value = store.get('mlm-ville') || 'Paris';
+  fVille.value = M.VILLES.some(v => v.nom === store.get('mlm-ville')) ? store.get('mlm-ville') : 'Nantes';
   const params = new URLSearchParams(location.search);
   if (params.get('code')) { choisirMode('rejoindre'); $('#f-code').value = params.get('code').toUpperCase(); }
   const sauvegarde = (() => { try { return JSON.parse(store.get('mlm-partie')); } catch (e) { return null; } })();
@@ -149,6 +149,7 @@
     $('#h-code').textContent = etat.code;
     history.replaceState(null, '', location.pathname + '?code=' + etat.code + (R.LOCAL ? '&local' : ''));
     dessinerFond();
+    if (window.innerWidth < 820 && etat.joueurs[monId]) { const [x, y] = P(etat.joueurs[monId].ville); zoomSur(x, y, 480); }
     requestAnimationFrame(animer);
   }
 
@@ -201,45 +202,86 @@
     }
   });
 
-  // ---------- Carte ----------
-  const FRANCE = [[2.55,51.08],[1.85,50.95],[1.6,50.7],[1.55,50.2],[1.4,50.06],[0.6,49.86],[0.1,49.55],[0.25,49.4],[-0.2,49.3],[-1.1,49.38],[-1.27,49.67],[-1.94,49.72],[-1.6,48.84],[-1.5,48.64],[-2.0,48.65],[-2.7,48.5],[-3.0,48.8],[-4.0,48.72],[-4.78,48.5],[-4.78,48.33],[-4.5,48.2],[-4.73,48.04],[-4.37,47.8],[-3.37,47.7],[-3.12,47.48],[-2.5,47.5],[-2.2,47.27],[-2.25,47.0],[-1.78,46.5],[-1.15,46.15],[-1.2,45.8],[-1.05,45.6],[-1.25,45.0],[-1.25,44.65],[-1.35,44.0],[-1.56,43.48],[-1.78,43.36],[-1.3,43.1],[-0.7,42.95],[0.0,42.7],[0.7,42.85],[1.45,42.6],[2.0,42.4],[3.17,42.43],[3.05,42.7],[3.05,42.9],[3.2,43.2],[3.7,43.4],[4.0,43.55],[4.6,43.4],[5.0,43.35],[5.35,43.25],[5.95,43.1],[6.65,43.2],[7.0,43.55],[7.27,43.7],[7.5,43.78],[7.65,44.15],[6.9,44.4],[7.0,44.9],[6.6,45.1],[7.1,45.25],[6.8,45.8],[7.0,45.95],[6.8,46.4],[6.2,46.3],[6.1,46.15],[5.95,46.2],[6.1,46.6],[6.45,46.9],[7.0,47.35],[7.55,47.55],[7.6,48.1],[7.8,48.6],[8.2,48.97],[7.6,49.05],[6.75,49.2],[6.4,49.47],[5.8,49.55],[5.3,49.65],[4.85,49.8],[4.85,50.15],[4.2,49.95],[4.15,50.3],[3.7,50.35],[3.2,50.75],[2.6,50.82]];
-  const CORSE = [[9.4,43.0],[9.55,42.6],[9.4,41.95],[9.25,41.4],[8.8,41.55],[8.6,41.9],[8.55,42.35],[8.75,42.6],[9.3,42.7]];
-  const proj = (lon, lat) => [(lon + 5.3) * 68.8 + 18, (51.4 - lat) * 100 + 15];
+  // ---------- Carte des Pays de la Loire ----------
+  const REGION = [[-1.07,48.56],[-0.85,48.5],[-0.6,48.47],[-0.45,48.51],[-0.2,48.54],[0.0,48.45],[0.3,48.48],[0.45,48.45],[0.75,48.3],[0.95,48.2],[0.9,48.1],[0.85,47.95],[0.75,47.75],[0.6,47.7],[0.38,47.6],[0.2,47.6],[0.15,47.45],[0.15,47.3],[0.18,47.22],[0.1,47.1],[-0.05,47.05],[-0.4,47.05],[-0.65,47.0],[-0.85,46.95],[-0.8,46.85],[-0.65,46.6],[-0.6,46.4],[-0.75,46.32],[-1.05,46.32],[-1.2,46.3],[-1.4,46.33],[-1.5,46.4],[-1.8,46.48],[-1.95,46.65],[-2.05,46.8],[-2.15,46.92],[-2.0,46.98],[-2.02,47.08],[-2.15,47.1],[-2.2,47.15],[-2.15,47.25],[-2.3,47.24],[-2.4,47.27],[-2.55,47.3],[-2.45,47.4],[-2.45,47.5],[-2.2,47.52],[-2.05,47.65],[-1.75,47.7],[-1.5,47.82],[-1.25,47.8],[-1.15,47.95],[-1.0,48.1],[-1.05,48.3]];
+  const NOIRMOUTIER = [[-2.33,47.05],[-2.22,47.03],[-2.14,46.93],[-2.19,46.92],[-2.3,47.0]];
+  const YEU = [[-2.4,46.73],[-2.33,46.74],[-2.28,46.7],[-2.35,46.68]];
+  const LOIRE = [[-2.25,47.27],[-1.9,47.25],[-1.55,47.21],[-1.3,47.3],[-1.15,47.36],[-0.85,47.38],[-0.6,47.4],[-0.4,47.34],[-0.08,47.26],[0.2,47.23]];
+  const MAYENNE_R = [[-0.55,47.45],[-0.62,47.6],[-0.7,47.83],[-0.77,48.07],[-0.62,48.3],[-0.6,48.5]];
+  const SARTHE_R = [[-0.55,47.47],[-0.45,47.65],[-0.33,47.84],[0.0,47.95],[0.2,48.0],[0.15,48.2],[0.1,48.45]];
+  const DEPTS = [['LOIRE-ATLANTIQUE', -1.85, 47.45], ['MAINE-ET-LOIRE', -0.45, 47.15], ['VENDÉE', -1.15, 46.62], ['MAYENNE', -0.55, 48.4], ['SARTHE', 0.45, 48.08]];
+  const proj = (lon, lat) => [(lon + 2.65) * 0.677 * 400 + 20, (48.62 - lat) * 400 + 20];
   const P = v => proj(v.lon, v.lat);
-  const svgNS = 'http://www.w3.org/2000/svg';
+  const VB0 = { x: 0, y: 0, w: 1020, h: 990 };
+  let vb = { ...VB0 }, vbCible = { ...VB0 }, zoomMaVille = false;
   let calqueVilles, calqueConvois;
   function dessinerFond() {
-    const svg = $('#carte'); svg.innerHTML = '';
+    const svg = $('#carte');
     const pts = l => l.map(([a, b]) => proj(a, b).map(n => n.toFixed(1)).join(',')).join(' ');
-    svg.innerHTML = `<defs><linearGradient id="mer" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cfe8f7"/><stop offset="1" stop-color="#a9d3ee"/></linearGradient></defs>
-      <rect x="0" y="0" width="1100" height="1100" fill="url(#mer)"/>
-      <polygon points="${pts(FRANCE)}" class="terre"/><polygon points="${pts(CORSE)}" class="terre"/>
+    svg.innerHTML = `<defs><linearGradient id="mer" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#bfe1f5"/><stop offset="1" stop-color="#8fc6e8"/></linearGradient>
+      <pattern id="champs" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="#e7efcf"/><path d="M0 20h40M20 0v40" stroke="#dce7bd" stroke-width="1"/><circle cx="8" cy="9" r="2.5" fill="#c9dba0"/><circle cx="31" cy="30" r="3" fill="#c9dba0"/></pattern></defs>
+      <rect x="-2000" y="-2000" width="5000" height="5000" fill="url(#mer)"/>
+      <polygon points="${pts(REGION)}" class="terre"/><polygon points="${pts(NOIRMOUTIER)}" class="terre"/><polygon points="${pts(YEU)}" class="terre"/>
+      <polyline points="${pts(LOIRE)}" class="fleuve large"/><polyline points="${pts(MAYENNE_R)}" class="fleuve"/><polyline points="${pts(SARTHE_R)}" class="fleuve"/>
+      ${DEPTS.map(([n, lo, la]) => { const [x, y] = proj(lo, la); return `<text x="${x}" y="${y}" class="dept">${n}</text>`; }).join('')}
+      <text x="${proj(-2.45, 46.55)[0]}" y="${proj(-2.45, 46.55)[1]}" class="ocean">Océan Atlantique</text>
       <g id="c-liens"></g><g id="c-villes"></g><g id="c-convois"></g>`;
     calqueVilles = svg.querySelector('#c-villes'); calqueConvois = svg.querySelector('#c-convois');
-    svg.addEventListener('click', e => {
-      const g = e.target.closest('[data-joueur]'); if (!g) return;
-      const id = g.dataset.joueur;
-      if (id === monId) { choisirOnglet('ville'); return; }
-      cibleAttaque = id; choisirOnglet('attaque');
-    });
+    window.Foule.init(svg, $('#foule'), proj);
+    appliquerVB();
   }
+  function appliquerVB() { $('#carte').setAttribute('viewBox', `${vb.x.toFixed(1)} ${vb.y.toFixed(1)} ${vb.w.toFixed(1)} ${vb.h.toFixed(1)}`); }
+  function zoomSur(x, y, w) { w = Math.max(160, Math.min(VB0.w, w)); const h = w * VB0.h / VB0.w; vbCible = { x: x - w / 2, y: y - h / 2, w, h }; }
+
+  // Boutons de zoom, molette, glisser
+  $('#z-ville').onclick = () => { const moi = etat && etat.joueurs[monId]; if (!moi) return; const [x, y] = P(moi.ville); zoomSur(x, y, 300); zoomMaVille = true; };
+  $('#z-region').onclick = () => { vbCible = { ...VB0 }; zoomMaVille = false; };
+  $('#z-plus').onclick = () => zoomSur(vbCible.x + vbCible.w / 2, vbCible.y + vbCible.h / 2, vbCible.w / 1.6);
+  $('#z-moins').onclick = () => zoomSur(vbCible.x + vbCible.w / 2, vbCible.y + vbCible.h / 2, vbCible.w * 1.6);
+  function versCarte(cx, cy) { const m = $('#carte').getScreenCTM().inverse(); return [m.a * cx + m.e, m.d * cy + m.f]; }
+  $('#carte').addEventListener('wheel', e => {
+    e.preventDefault();
+    const [x, y] = versCarte(e.clientX, e.clientY);
+    const f = e.deltaY > 0 ? 1.25 : 0.8;
+    const w = Math.max(160, Math.min(VB0.w, vbCible.w * f)), h = w * VB0.h / VB0.w;
+    vbCible = { x: x - (x - vbCible.x) * w / vbCible.w, y: y - (y - vbCible.y) * h / vbCible.h, w, h };
+  }, { passive: false });
+  let glisse = null, aGlisse = false;
+  $('#carte').addEventListener('pointerdown', e => { glisse = { x: e.clientX, y: e.clientY, vb: { ...vbCible } }; aGlisse = false; });
+  window.addEventListener('pointermove', e => {
+    if (!glisse) return;
+    const dx = e.clientX - glisse.x, dy = e.clientY - glisse.y;
+    if (Math.hypot(dx, dy) > 6) aGlisse = true;
+    if (!aGlisse || vbCible.w >= VB0.w) return;
+    const k = 1 / $('#carte').getScreenCTM().a;
+    vbCible = { ...glisse.vb, x: glisse.vb.x - dx * k, y: glisse.vb.y - dy * k }; vb = { ...vbCible }; appliquerVB();
+  });
+  window.addEventListener('pointerup', () => { glisse = null; });
+  $('#carte').addEventListener('click', e => {
+    if (aGlisse) return;
+    const g = e.target.closest('[data-joueur]'); if (!g) return;
+    const id = g.dataset.joueur;
+    if (id === monId) { choisirOnglet('ville'); return; }
+    cibleAttaque = id; choisirOnglet('attaque');
+  });
+
   function dessinerVilles() {
     if (!calqueVilles) return;
     let html = '';
     const t = tempsEstime();
+    const zf = Math.max(0.35, Math.min(1, vb.w / VB0.w));
     for (const id of etat.ordre) {
       const j = etat.joueurs[id], [x, y] = P(j.ville);
-      const r = 9 + Math.sqrt(j.pop) / 9;
+      const r = window.Foule.rayon(j);
       const moi = id === monId, cible = id === cibleAttaque;
-      const alerte = j.manifAnnoncee ? ' alerte' : '';
       const prot = (j.protege || 0) > t;
-      html += `<g data-joueur="${esc(id)}" class="ville${moi ? ' moi' : ''}${cible ? ' cible' : ''}${alerte}${j.enLigne === false && !j.bot ? ' horsligne' : ''}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
-        ${cible ? `<circle r="${r + 10}" class="viseur"/>` : ''}
-        ${prot ? `<circle r="${r + 5}" class="bouclier"/>` : ''}
-        <circle r="${r}" fill="${j.couleur}" class="rond"/>
-        <text y="5" class="emoji">${j.manifAnnoncee ? '📢' : moi ? '⭐' : j.bot ? '🤖' : '🏛️'}</text>
-        <text y="${-r - 7}" class="nom">${esc(j.ville.nom)}</text>
-        <text y="${r + 17}" class="sous">${esc(j.nom)}</text>
+      html += `<g data-joueur="${esc(id)}" class="ville${moi ? ' moi' : ''}${cible ? ' cible' : ''}${j.manifAnnoncee ? ' alerte' : ''}${j.enLigne === false && !j.bot ? ' horsligne' : ''}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
+        <ellipse rx="${r + 6}" ry="${(r + 6) * 0.82}" fill="${j.couleur}" class="zone"/>
+        ${cible ? `<ellipse rx="${r + 14}" ry="${(r + 14) * 0.82}" class="viseur"/>` : ''}
+        ${prot ? `<ellipse rx="${r + 10}" ry="${(r + 10) * 0.82}" class="bouclier"/>` : ''}
+        <text y="4" class="mairie">🏛️</text>
+        <text y="${-r * 0.82 - 12}" class="nom" style="font-size:${17 * zf}px">${moi ? '⭐ ' : j.bot ? '🤖 ' : ''}${esc(j.ville.nom)}</text>
+        <text y="${-r * 0.82 - 12 + 14 * zf}" class="sous" style="font-size:${12 * zf}px">${esc(j.nom)}</text>
       </g>`;
     }
     calqueVilles.innerHTML = html;
@@ -249,21 +291,23 @@
     if (etat.fini) return etat.t;
     return etat.t + (performance.now() - recuA) / 1000 * etat.vitesse;
   }
+  let dernierZoomRendu = 0;
   function animer() {
     if (etat && calqueConvois) {
       const t = tempsEstime();
+      // zoom fluide
+      const k = 0.18; let bouge = false;
+      for (const c of ['x', 'y', 'w', 'h']) { const d = vbCible[c] - vb[c]; if (Math.abs(d) > 0.3) { vb[c] += d * k; bouge = true; } else vb[c] = vbCible[c]; }
+      if (bouge) { appliquerVB(); if (performance.now() - dernierZoomRendu > 60) { dernierZoomRendu = performance.now(); dessinerVilles(); } }
+      // si on suit sa ville, on suit aussi sa croissance
       let html = '';
       for (const c of etat.convois) {
         const a = etat.joueurs[c.de], b = etat.joueurs[c.vers]; if (!a || !b) continue;
-        let [x1, y1] = P(a.ville), [x2, y2] = P(b.ville);
-        if (c.retour) [x1, y1, x2, y2] = [x2, y2, x1, y1];
-        const k = Math.max(0, Math.min(1, (t - c.depart) / (c.arrivee - c.depart)));
-        const x = x1 + (x2 - x1) * k, y = y1 + (y2 - y1) * k;
-        const contreMoi = !c.retour && c.vers === monId;
-        html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="trajet${contreMoi ? ' danger' : ''}" stroke="${a.couleur}"/>
-          <g transform="translate(${x.toFixed(1)},${y.toFixed(1)})"><circle r="13" fill="${a.couleur}" class="convoi"/><text y="5" class="emoji">${c.retour ? (c.butin ? '💰' : '🩹') : '⚔️'}</text></g>`;
+        const [x1, y1] = P(a.ville), [x2, y2] = P(b.ville);
+        html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="trajet${!c.retour && c.vers === monId ? ' danger' : ''}" stroke="${a.couleur}"/>`;
       }
       calqueConvois.innerHTML = html;
+      window.Foule.frame(etat, t, monId);
       const r = Math.max(0, etat.duree ? etat.duree - t : 0);
       $('#h-temps').textContent = etat.duree ? `${Math.floor(r / 60)}:${String(Math.floor(r % 60)).padStart(2, '0')}` : '∞';
     }
@@ -387,7 +431,7 @@
       const chance = atk > defCible * 1.15 ? '🟢 Bonnes chances' : atk > defCible * 0.9 ? '🟡 Ça se joue à pile ou face' : '🔴 Tu vas te faire repousser';
       h += `</div><div class="choix"><button data-act="toutes" data-n="tout">Toute l’armée</button><button data-act="toutes" data-n="rien">Personne</button></div>
         <p class="bilan">Ton attaque : <b>⚔️ ${fmt(atk)}</b> contre leur défense ≈ <b>🛡️ ${fmt(arrondir(defCible))}</b> — ${atk ? chance : '…'}<br>
-        <small>Il te restera 🛡️ ${fmt(garde)} pour défendre ${esc(moi.ville.nom)}. Trajet : ${Math.round(Math.min(40, Math.max(8, 8 + M.distanceKm(moi.ville, cible.ville) / 35)))} s.</small></p>
+        <small>Il te restera 🛡️ ${fmt(garde)} pour défendre ${esc(moi.ville.nom)}. Trajet : ${Math.round(M.dureeTrajet(moi.ville, cible.ville))} s.</small></p>
         <button class="gros rouge" data-act="attaquer" ${!atk || t < etat.treve ? 'disabled' : ''}>⚔️ À l’assaut de ${esc(cible.ville.nom)} !</button>`;
     } else if (autres.length) h += '<p class="petit">Touche une ville ci-dessus ou sur la carte.</p>';
     $('#o-attaque').innerHTML = h;

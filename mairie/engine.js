@@ -3,21 +3,17 @@
 (function (root) {
   'use strict';
 
+  // Communes des Pays de la Loire
   const VILLES = [
-    ['Paris', 2.35, 48.86], ['Marseille', 5.37, 43.30], ['Lyon', 4.84, 45.76], ['Toulouse', 1.44, 43.60],
-    ['Nice', 7.27, 43.70], ['Nantes', -1.55, 47.22], ['Montpellier', 3.88, 43.61], ['Strasbourg', 7.75, 48.58],
-    ['Bordeaux', -0.58, 44.84], ['Lille', 3.06, 50.63], ['Rennes', -1.68, 48.11], ['Reims', 4.03, 49.26],
-    ['Toulon', 5.93, 43.12], ['Le Havre', 0.11, 49.49], ['Saint-Étienne', 4.39, 45.43], ['Grenoble', 5.72, 45.19],
-    ['Dijon', 5.04, 47.32], ['Angers', -0.55, 47.47], ['Nîmes', 4.36, 43.84], ['Clermont-Ferrand', 3.09, 45.78],
-    ['Le Mans', 0.20, 48.00], ['Aix-en-Provence', 5.45, 43.53], ['Brest', -4.49, 48.39], ['Tours', 0.69, 47.39],
-    ['Amiens', 2.30, 49.89], ['Limoges', 1.26, 45.83], ['Perpignan', 2.90, 42.70], ['Metz', 6.18, 49.12],
-    ['Besançon', 6.02, 47.24], ['Orléans', 1.91, 47.90], ['Rouen', 1.10, 49.44], ['Caen', -0.37, 49.18],
-    ['Nancy', 6.18, 48.69], ['Avignon', 4.81, 43.95], ['Poitiers', 0.34, 46.58], ['La Rochelle', -1.15, 46.16],
-    ['Pau', -0.37, 43.30], ['Bayonne', -1.47, 43.49], ['Ajaccio', 8.74, 41.93], ['Bastia', 9.45, 42.70],
-    ['Annecy', 6.13, 45.90], ['Chambéry', 5.92, 45.57], ['Calais', 1.86, 50.95], ['Quimper', -4.10, 47.99],
-    ['Vannes', -2.76, 47.66], ['Troyes', 4.07, 48.30], ['Colmar', 7.36, 48.08], ['Mulhouse', 7.34, 47.75],
-    ['Biarritz', -1.56, 43.48], ['Cannes', 7.01, 43.55], ['Saint-Tropez', 6.64, 43.27], ['Lourdes', -0.05, 43.10],
-    ['Carcassonne', 2.35, 43.21], ['Albi', 2.15, 43.93], ['Brive', 1.53, 45.16], ['Vichy', 3.43, 46.13],
+    ['Nantes', -1.553, 47.218], ['Saint-Nazaire', -2.214, 47.273], ['La Baule', -2.39, 47.286], ['Pornic', -2.10, 47.115],
+    ['Ancenis', -1.177, 47.366], ['Châteaubriant', -1.376, 47.717], ['Clisson', -1.282, 47.087], ['Blain', -1.762, 47.476],
+    ['Angers', -0.554, 47.473], ['Cholet', -0.879, 47.06], ['Saumur', -0.077, 47.26], ['Segré', -0.872, 47.686],
+    ['Beaupréau', -1.0, 47.205], ['Doué-la-Fontaine', -0.275, 47.193], ['Le Mans', 0.199, 48.006], ['La Flèche', -0.075, 47.70],
+    ['Sablé-sur-Sarthe', -0.333, 47.84], ['Mamers', 0.37, 48.35], ['Saint-Calais', 0.745, 47.92], ['Laval', -0.77, 48.07],
+    ['Mayenne', -0.614, 48.30], ['Château-Gontier', -0.70, 47.83], ['Ernée', -0.93, 48.30], ['Évron', -0.40, 48.155],
+    ['La Roche-sur-Yon', -1.427, 46.67], ['Les Sables-d’Olonne', -1.783, 46.497], ['Challans', -1.878, 46.847],
+    ['Saint-Gilles-Croix-de-Vie', -1.94, 46.70], ['Les Herbiers', -1.013, 46.87], ['Fontenay-le-Comte', -0.806, 46.466],
+    ['Luçon', -1.165, 46.455], ['Montaigu', -1.31, 46.97], ['Noirmoutier', -2.25, 47.0],
   ].map(([nom, lon, lat]) => ({ nom, lon, lat }));
 
   const BATIMENTS = {
@@ -65,6 +61,8 @@
     return 2 * R * Math.asin(Math.sqrt(h));
   }
 
+  function dureeTrajet(a, b) { return clamp(12 + distanceKm(a, b) / 5, 12, 40); }
+
   function prixBatiment(type, niveau) { return Math.round(BATIMENTS[type].prix * Math.pow(1.6, niveau)); }
 
   function nouvellePartie(opts) {
@@ -90,7 +88,14 @@
   function ajouterJoueur(s, { id, nom, ville, bot }) {
     if (s.joueurs[id]) { s.joueurs[id].nom = nom || s.joueurs[id].nom; return s.joueurs[id]; }
     let v = VILLES.find(x => x.nom === ville && villeLibre(s, x.nom));
-    if (!v) v = VILLES.filter(x => villeLibre(s, x.nom))[Math.floor(Math.random() * 20)] || VILLES.find(x => villeLibre(s, x.nom));
+    if (!v) {
+      // la commune libre la plus éloignée des autres maires (avec un peu de hasard)
+      const prises = Object.values(s.joueurs).map(j => j.ville);
+      const libres = VILLES.filter(x => villeLibre(s, x.nom));
+      const loin = x => prises.length ? Math.min(...prises.map(p => distanceKm(p, x))) : Math.random() * 100;
+      libres.sort((a, b) => loin(b) - loin(a));
+      v = libres[Math.floor(Math.random() * Math.min(4, libres.length))];
+    }
     const j = {
       id, nom: (nom || 'Maire').slice(0, 20), bot: !!bot,
       ville: v, couleur: COULEURS[s.ordre.length % COULEURS.length],
@@ -181,7 +186,7 @@
         if (!total) return { ok: false, msg: 'Choisis des troupes à envoyer.' };
         for (const k in envoi) j.unites[k] -= envoi[k];
         const km = distanceKm(j.ville, cible.ville);
-        const duree = clamp(8 + km / 35, 8, 40);
+        const duree = dureeTrajet(j.ville, cible.ville);
         s.convois.push({ id: s.prochainId++, de: id, vers: cible.id, unites: envoi, depart: s.t, arrivee: s.t + duree, retour: false });
         log(s, `⚔️ ${j.nom} (${j.ville.nom}) envoie ses troupes sur ${cible.ville.nom} !`, null);
         return { ok: true, msg: `Troupes en route vers ${cible.ville.nom} (${Math.round(duree)} s).` };
@@ -352,7 +357,7 @@
   const api = {
     VILLES, BATIMENTS, UNITES, IMPOTS, MANIFS,
     nouvellePartie, ajouterJoueur, action, tick, classement,
-    puissanceDef, puissanceAtk, revenu, entretien, popMax, score, forceManif, prixBatiment, distanceKm,
+    puissanceDef, puissanceAtk, revenu, entretien, popMax, score, forceManif, prixBatiment, distanceKm, dureeTrajet,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Moteur = api;

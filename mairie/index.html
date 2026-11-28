@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Monsieur le Maire – La guerre des communes</title>
+<title>Monsieur le Maire – La guerre des communes (Pays de la Loire)</title>
 <meta name="description" content="Jeu entre potes : gère ta commune, protège-la des manifs avec flics et armée, et attaque les villes de tes amis.">
 <meta name="theme-color" content="#002395">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏛️</text></svg>">
@@ -16,7 +16,7 @@
   <div class="drapeau"><span></span><span></span><span></span></div>
   <h1>🏛️ Monsieur le Maire</h1>
   <p class="sous-titre">La guerre des communes</p>
-  <p class="pitch">Gère ta ville, lève les impôts, construis… et protège-la des manifs de gauchos avec ta police et ton armée.
+  <p class="pitch">Deviens maire d’une commune des Pays de la Loire, gère ta ville, lève les impôts, construis… et protège-la des manifs de gauchos avec ta police et ton armée.
     Quand t’es assez costaud, va piller les communes de tes potes&nbsp;!</p>
 
   <div class="carte-form">
@@ -98,8 +98,15 @@
 
   <main>
     <div id="carte-zone">
-      <svg id="carte" viewBox="20 0 1050 1050" aria-label="Carte de France"></svg>
-      <div id="legende-carte">Touche une ville ennemie pour l’attaquer</div>
+      <svg id="carte" viewBox="0 0 1020 990" aria-label="Carte des Pays de la Loire"></svg>
+      <canvas id="foule"></canvas>
+      <div id="zoom">
+        <button id="z-ville" title="Zoomer sur ma ville">🔍 Ma ville</button>
+        <button id="z-region" title="Voir toute la région">🗺️ Région</button>
+        <button id="z-plus" title="Zoomer">＋</button>
+        <button id="z-moins" title="Dézoomer">－</button>
+      </div>
+      <div id="legende-carte">Touche une ville ennemie pour l’attaquer · molette ou ＋／－ pour zoomer</div>
     </div>
 
     <div id="panneau">
@@ -135,6 +142,7 @@
 
 <script src="vendor/peerjs.min.js"></script>
 <script src="engine.js"></script>
+<script src="anim.js"></script>
 <script src="net.js"></script>
 <script src="app.js"></script>
 </body>
