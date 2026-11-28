@@ -438,7 +438,7 @@
       l.length = n;
     }
     // menace : manif en route ou attaque qui arrive
-    const attaque = etat.convois.find(c => c.vers === j.id && !c.retour);
+    const attaque = etat.convois.find(c => c.vers === j.id && !c.retour && !c.renfort);
     if (j.manifAnnoncee && (!manif || manif.phase === 'fuite')) creerManif(etat, j, g, mairie, t);
     const menace = (manif && manif.phase !== 'fuite') ? manif.entree : attaque ? entreeVers(g, etat, etat.joueurs[attaque.de], j) : null;
     const toutes = Object.values(forces).flat().filter(f => f.type !== 'rafale');

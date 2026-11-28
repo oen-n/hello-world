@@ -84,7 +84,7 @@
 
       // Forces de l'ordre et armée
       const m = manifs.get(id);
-      const attaque = etat.convois.find(c => c.vers === id && !c.retour);
+      const attaque = etat.convois.find(c => c.vers === id && !c.retour && !c.renfort);
       let menace = null;
       if (m && m.phase !== 'fuite') menace = m.angle;
       else if (attaque) { const a = etat.joueurs[attaque.de]; const [ax, ay] = proj(a.ville.lon, a.ville.lat); menace = Math.atan2(ay - cy, ax - cx); }

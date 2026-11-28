@@ -330,6 +330,10 @@
     const d = b.dataset;
     if (d.act === 'construire') { if (d.bat === 'mairie') agir({ type: 'construire', bat: 'mairie' }); else { choisirOutil(d.bat); toast('Touche une case verte au bord d’une route pour construire.'); } }
     else if (d.act === 'voir') { idVu = d.id; choisirVue('ville'); }
+    else if (d.act === 'al-inviter') agir({ type: 'allianceInviter', cible: d.id });
+    else if (d.act === 'al-oui' || d.act === 'al-non') agir({ type: 'allianceRepondre', de: d.id, oui: d.act === 'al-oui' });
+    else if (d.act === 'al-quitter') { if (confirm('Quitter ton alliance ?')) agir({ type: 'allianceQuitter' }); }
+    else if (d.act === 'don') agir({ type: 'don', cible: d.id, montant: +d.n });
     else if (d.act === 'outil') choisirOutil(d.outil === outil ? null : d.outil || null);
     else if (d.act === 'cle-ia' && estHote) { const v = $('#cle-ia').value.trim(); if (!v) { toast('Colle d’abord ta clé.', true); return; } window.IA.enregistrerCle(v); toast('🧠 Claude est branché !'); rendre(true); }
     else if (d.act === 'cle-ia-off' && estHote) { window.IA.enregistrerCle(''); toast('IA simple réactivée.'); rendre(true); }
@@ -496,10 +500,18 @@
       if (bouge) { appliquerVB(); if (performance.now() - dernierZoomRendu > 60) { dernierZoomRendu = performance.now(); dessinerVilles(); } }
       // si on suit sa ville, on suit aussi sa croissance
       let html = '';
+      // liens dorés entre villes alliées
+      for (const al of etat.alliances || []) {
+        const v = al.membres.map(id => etat.joueurs[id]).filter(Boolean);
+        for (let i = 0; i < v.length; i++) for (let k = i + 1; k < v.length; k++) {
+          const [x1, y1] = P(v[i].ville), [x2, y2] = P(v[k].ville);
+          html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="lien-alliance${al.membres.includes(monId) ? ' mienne' : ''}"/>`;
+        }
+      }
       for (const c of etat.convois) {
         const a = etat.joueurs[c.de], b = etat.joueurs[c.vers]; if (!a || !b) continue;
         const [x1, y1] = P(a.ville), [x2, y2] = P(b.ville);
-        html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="trajet${!c.retour && c.vers === monId ? ' danger' : ''}" stroke="${a.couleur}"/>`;
+        html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="trajet${c.renfort ? ' renfort' : !c.retour && c.vers === monId ? ' danger' : ''}" stroke="${a.couleur}"/>`;
       }
       calqueConvois.innerHTML = html;
       if (vue === 'ville') window.Ville.frame(etat, t, etat.joueurs[idVu] ? idVu : monId, outil, monId);
@@ -535,7 +547,7 @@
 
     // Alerte manif / attaque
     const t = tempsEstime();
-    const attaques = etat.convois.filter(c => c.vers === monId && !c.retour);
+    const attaques = etat.convois.filter(c => c.vers === monId && !c.retour && !c.renfort);
     const al = $('#alerte');
     if (attaques.length) {
       const c = attaques[0], a = etat.joueurs[c.de];
@@ -553,6 +565,9 @@
     else if (onglet === 'forces') rendreForces(moi);
     else if (onglet === 'attaque') rendreAttaque(moi);
     else if (onglet === 'classement' && document.activeElement !== $('#cle-ia')) rendreClassement();
+    else if (onglet === 'allies' && !(document.activeElement && document.activeElement.closest('#o-allies form'))) rendreAllies(moi);
+    const nbInv = (etat.invitations || []).filter(i => i.vers === monId).length;
+    $('#badge-allies').hidden = !nbInv || onglet === 'allies';
     rendreJournal();
     if (etat.chat.length > dernierChat && onglet !== 'journal') $('#badge-chat').hidden = false;
 
@@ -601,7 +616,7 @@
     const miens = etat.convois.filter(c => c.de === monId);
     if (miens.length) {
       h += '<h3>🚚 Troupes en déplacement</h3>';
-      for (const c of miens) h += `<p class="petit">${c.retour ? '🏠 Retour de' : '⚔️ En route vers'} ${esc(etat.joueurs[c.vers].ville.nom)} : ${resumeUnites(c.unites, moi)} (${Math.max(0, Math.ceil(c.arrivee - tempsEstime()))} s)</p>`;
+      for (const c of miens) h += `<p class="petit">${c.renfort ? '🤝 Renforts vers' : c.retour ? '🏠 Retour de' : '⚔️ En route vers'} ${esc(etat.joueurs[c.vers].ville.nom)} : ${resumeUnites(c.unites, moi)} (${Math.max(0, Math.ceil(c.arrivee - tempsEstime()))} s)</p>`;
     }
     $('#o-forces').innerHTML = h;
   }
@@ -617,10 +632,12 @@
     for (const j of autres) {
       const km = Math.round(M.distanceKm(moi.ville, j.ville));
       const prot = (j.protege || 0) > t;
-      h += `<button data-act="cible" data-id="${esc(j.id)}" class="${cibleAttaque === j.id ? 'actif' : ''}">${avatar(j.id, 26) || `<i style="background:${j.couleur}"></i>`}${esc(j.ville.nom)} ${M.campDe(j).emoji}<small>${esc(j.nom)} · ${km} km · 🛡️≈${fmt(arrondir(M.puissanceDef(j)))}${prot ? ' · protégée' : ''}</small></button>`;
+      const allie = M.sontAllies(etat, monId, j.id);
+      h += `<button data-act="cible" data-id="${esc(j.id)}" class="${cibleAttaque === j.id ? 'actif' : ''}${allie ? ' allie' : ''}" ${allie ? 'disabled title="Ton allié"' : ''}>${allie ? '🤝 ' : ''}${avatar(j.id, 26) || `<i style="background:${j.couleur}"></i>`}${esc(j.ville.nom)} ${M.campDe(j).emoji}<small>${esc(j.nom)} · ${km} km · 🛡️≈${fmt(arrondir(M.puissanceDef(j)))}${prot ? ' · protégée' : ''}</small></button>`;
     }
     h += '</div>';
-    const cible = etat.joueurs[cibleAttaque];
+    let cible = etat.joueurs[cibleAttaque];
+    if (cible && M.sontAllies(etat, monId, cible.id)) { h += `<p class="info">🤝 ${esc(cible.ville.nom)} est ton allié : pas question de l’attaquer !</p>`; cible = null; }
     if (cible && cible.id !== monId) {
       h += `<button class="secondaire" data-act="voir" data-id="${esc(cible.id)}">👀 Voir la ville de ${esc(cible.nom)}</button><h3>⚔️ Troupes à envoyer sur ${esc(cible.ville.nom)}</h3><div class="liste">`;
       let atk = 0, garde = 0;
@@ -645,6 +662,47 @@
     } else if (autres.length) h += '<p class="petit">Touche une ville ci-dessus ou sur la carte.</p>';
     $('#o-attaque').innerHTML = h;
   }
+  // ---------- Onglet Alliés ----------
+  function rendreAllies(moi) {
+    const al = M.allianceDe(etat, monId), C = M.campDe(moi);
+    const recues = (etat.invitations || []).filter(i => i.vers === monId && etat.joueurs[i.de]);
+    let h = `<p class="petit">Allie-toi avec des villes <b>de ton camp</b> (${C.emoji} ${C.nom}), ${M.TAILLE_ALLIANCE} au maximum. Entre alliés : pas d’attaque, <b>renforts automatiques</b> (chacun envoie ${Math.round(M.PART_RENFORT * 100)} % de sa défense quand un allié se fait attaquer ou manifester dessus), dons d’argent et chat secret.</p>`;
+    if (recues.length) {
+      h += '<h3>📩 Propositions reçues</h3><div class="liste">';
+      for (const i of recues) { const j = etat.joueurs[i.de]; h += `<div class="ligne moi"><div class="ico">${avatar(j.id, 32) || '🤝'}</div><div class="txt"><b>${esc(j.ville.nom)}</b> ${esc(j.nom)}<small>te propose une alliance${M.allianceDe(etat, j.id) ? ` (rejoindre « ${esc(M.allianceDe(etat, j.id).nom)} »)` : ''}</small></div><div class="btns"><button data-act="al-oui" data-id="${esc(j.id)}">✅ Oui</button><button data-act="al-non" data-id="${esc(j.id)}" class="secondaire">Non</button></div></div>`; }
+      h += '</div>';
+    }
+    if (al) {
+      h += `<h3>🤝 Mon alliance</h3><form id="al-nom-form" class="choix"><input id="al-nom" maxlength="40" value="${esc(al.nom)}"><button>Renommer</button></form><div class="liste">`;
+      for (const id of al.membres) {
+        const j = etat.joueurs[id]; if (!j) continue;
+        h += `<div class="ligne${id === monId ? ' moi' : ''}"><div class="ico">${avatar(id, 32) || esc(j.embleme || '🏛️')}</div><div class="txt"><b>${esc(j.ville.nom)}</b> ${esc(j.nom)}<small>🛡️ ${fmt(M.puissanceDef(j))} · 👥 ${fmt(j.pop)} · 💶 ${fmt(j.argent)}${j.manifAnnoncee ? ' · 📢 manif en approche !' : ''}</small></div>`
+          + (id === monId ? '' : `<div class="btns"><button data-act="don" data-id="${esc(id)}" data-n="100">💝 100 €</button><button data-act="don" data-id="${esc(id)}" data-n="500">💝 500 €</button><button data-act="voir" data-id="${esc(id)}" class="secondaire">👀</button></div>`) + '</div>';
+      }
+      h += `</div><form id="al-chat-form" class="choix"><input id="al-chat" maxlength="200" placeholder="Message secret à l’alliance…" autocomplete="off"><button>🤫 Envoyer</button></form>
+        <button class="secondaire" data-act="al-quitter">💔 Quitter l’alliance</button>`;
+    }
+    const possibles = etat.ordre.map(id => etat.joueurs[id]).filter(j => j.id !== monId && j.camp === moi.camp && !M.sontAllies(etat, monId, j.id));
+    h += `<h3>✉️ Proposer une alliance</h3>`;
+    if (!possibles.length) h += `<p class="petit">Aucune autre ville ${C.nom.toLowerCase() === 'gauche' ? 'de gauche' : 'de droite'} à inviter pour l’instant.</p>`;
+    else {
+      h += '<div class="liste">';
+      for (const j of possibles) {
+        const sienne = M.allianceDe(etat, j.id), deja = (etat.invitations || []).some(i => i.de === monId && i.vers === j.id);
+        const impossible = (al && sienne) || ((al || sienne) && (al || sienne).membres.length >= M.TAILLE_ALLIANCE);
+        h += `<div class="ligne"><div class="ico">${avatar(j.id, 32) || esc(j.embleme || '🏛️')}</div><div class="txt"><b>${esc(j.ville.nom)}</b> ${esc(j.nom)}${j.bot ? ' 🤖' : ''}<small>${sienne ? `déjà dans « ${esc(sienne.nom)} » (${sienne.membres.length}/${M.TAILLE_ALLIANCE})` : 'sans alliance'}</small></div>
+          <button data-act="al-inviter" data-id="${esc(j.id)}" ${deja || impossible ? 'disabled' : ''}>${deja ? '⏳ Envoyée' : impossible ? '—' : '🤝 Proposer'}</button></div>`;
+      }
+      h += '</div>';
+    }
+    $('#o-allies').innerHTML = h;
+  }
+  $('#o-allies').addEventListener('submit', e => {
+    e.preventDefault();
+    if (e.target.id === 'al-nom-form') { agir({ type: 'allianceNom', nom: $('#al-nom').value }); $('#al-nom').blur(); }
+    if (e.target.id === 'al-chat-form') { const t = $('#al-chat').value.trim(); if (t) agir({ type: 'chat', txt: t, alliance: true }); $('#al-chat').value = ''; $('#al-chat').blur(); toast('🤫 Message envoyé à ton alliance (onglet IA & Infos).'); }
+  });
+
   const arrondir = n => n < 50 ? Math.round(n / 5) * 5 : Math.round(n / 25) * 25;
 
   function rendreClassement() {
@@ -655,10 +713,15 @@
     const pc = Math.round(100 * tot.gauche / Math.max(1, tot.gauche + tot.droite));
     let h = `<h3>🌹 Gauche contre Droite 🔵</h3>
       <div class="duel"><div class="g" style="width:${pc}%">🌹 ${fmt(tot.gauche)}</div><div class="d" style="width:${100 - pc}%">${fmt(tot.droite)} 🔵</div></div>
-      <p class="petit">${nb.gauche} ville(s) de gauche, ${nb.droite} ville(s) de droite</p><h3>🏆 Classement des maires</h3><div class="liste">`;
+      <p class="petit">${nb.gauche} ville(s) de gauche, ${nb.droite} ville(s) de droite</p>`;
+    if ((etat.alliances || []).length) {
+      const als = etat.alliances.map(al => ({ al, score: al.membres.reduce((t, id) => t + (cl.find(j => j.id === id) || { score: 0 }).score, 0) })).sort((a, b) => b.score - a.score);
+      h += `<h3>🤝 Alliances</h3><div class="liste">` + als.map(({ al, score }) => `<div class="ligne${al.membres.includes(monId) ? ' moi' : ''}"><div class="ico">${al.camp === 'gauche' ? '🌹' : '🔵'}</div><div class="txt"><b>${esc(al.nom)}</b><small>${al.membres.map(id => etat.joueurs[id] ? esc(etat.joueurs[id].ville.nom) : '').join(' · ')}</small></div><div class="score">${fmt(score)}</div></div>`).join('') + '</div>';
+    }
+    h += `<h3>🏆 Classement des maires</h3><div class="liste">`;
     cl.forEach((j, i) => {
       h += `<div class="ligne${j.id === monId ? ' moi' : ''}"><div class="ico">${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'}</div>
-        <div class="txt"><b>${avatar(j.id) || `<i class="pastille" style="background:${j.couleur}"></i>`}${j.embleme || ''} ${esc(j.ville.nom)}</b> <span class="camp-tag ${j.camp || 'droite'}">${M.campDe(j).emoji} ${M.campDe(j).nom}</span> ${esc(j.nom)}${j.enLigne === false && !j.bot ? ' <small class="inline">(déconnecté)</small>' : ''}
+        <div class="txt"><b>${avatar(j.id) || `<i class="pastille" style="background:${j.couleur}"></i>`}${j.embleme || ''} ${esc(j.ville.nom)}</b> <span class="camp-tag ${j.camp || 'droite'}">${M.campDe(j).emoji} ${M.campDe(j).nom}</span>${M.allianceDe(etat, j.id) ? ` <span class="tag-alliance">🤝 ${esc(M.allianceDe(etat, j.id).nom)}</span>` : ''} ${esc(j.nom)}${j.enLigne === false && !j.bot ? ' <small class="inline">(déconnecté)</small>' : ''}
         <small>👥 ${fmt(j.pop)} · ✅ ${j.stats.manifsGagnees} attaques repoussées · 🔥 ${j.stats.manifsPerdues} perdues · ⚔️ ${j.stats.victoires} victoires · 💰 ${fmt(j.stats.pille)} € pillés${(j.protege || 0) > t ? ' · 🛡️ protégée' : ''}</small></div>
         <div class="score">${fmt(j.score)}</div></div>`;
     });
@@ -685,7 +748,7 @@
     }
     dernierIdVu = maxId;
     if (onglet !== 'journal') return;
-    const tous = [...lignes.map(l => ({ t: l.t, id: l.id || 0, h: `<p>${esc(l.txt)}</p>` })), ...etat.chat.map(c => ({ t: c.t, id: c.id || 0, h: `<p class="chat"><b style="color:${c.couleur}">${esc(c.de)} :</b> ${esc(c.txt)}</p>` }))];
+    const tous = [...lignes.map(l => ({ t: l.t, id: l.id || 0, h: `<p>${esc(l.txt)}</p>` })), ...etat.chat.filter(c => !c.pour || c.pour.includes(monId)).map(c => ({ t: c.t, id: c.id || 0, h: `<p class="chat${c.pour ? ' secret' : ''}"><b style="color:${c.couleur}">${c.pour ? '🤝 ' : ''}${esc(c.de)} :</b> ${esc(c.txt)}</p>` }))];
     tous.sort((a, b) => b.t - a.t || b.id - a.id);
     const el = $('#journal');
     el.innerHTML = tous.slice(0, 80).map(x => `<div><span class="heure">${Math.floor(x.t / 60)}:${String(x.t % 60).padStart(2, '0')}</span>${x.h}</div>`).join('');

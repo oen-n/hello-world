@@ -214,3 +214,15 @@ main { flex: 1; display: flex; min-height: 0; }
 .entete-ville .bouton-photo { margin-top: 6px; padding: 5px 10px; font-size: .8rem; }
 .photo-ville { filter: drop-shadow(0 2px 3px #0006); }
 .cibles .avatar { margin-right: 6px; }
+
+/* Alliances */
+.lien-alliance { stroke: #e0b400; stroke-width: 3; stroke-dasharray: 2 6; stroke-linecap: round; opacity: .55; }
+.lien-alliance.mienne { opacity: .95; stroke-width: 4; }
+.trajet.renfort { stroke: #e0b400 !important; stroke-dasharray: 1 5; opacity: .9; }
+.tag-alliance { font-size: .72rem; background: #fff4c2; color: #7a5b00; padding: 1px 6px; border-radius: 6px; font-weight: 700; }
+.cibles button.allie { opacity: .55; }
+#journal .chat.secret { background: #fff4c2; }
+.badge, #badge-allies { position: absolute; top: 6px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--rouge); }
+#o-allies form.choix input { margin: 0; flex: 2; }
+#o-allies form.choix { margin: 8px 0; }
+#o-allies > button.secondaire { margin-top: 6px; }

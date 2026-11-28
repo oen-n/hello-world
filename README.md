@@ -107,6 +107,7 @@ Jeu entre potes, en ligne : `https://oen-n.github.io/hello-world/mairie/`
 - la carte de la région est remplie de petits bonhommes animés : habitants, policiers, CRS, soldats, blindés, manifestants avec pancartes, colonnes de troupes en marche (zoom avec la molette ou ＋／－) ;
 - après 3 minutes de trêve, on peut envoyer ses troupes piller les villes des autres ;
 - **🤖 l'IA du jeu** : dans l'onglet « IA & Infos » (ou « @ia … » dans le chat), chacun demande ce qu'il veut — un hôpital, des pompiers, une manif de licornes, une canicule… — et ça s'ajoute au jeu pour tout le monde (bâtiment à construire, troupe à recruter, événement, nouvelle manif). Les chiffres sont bornés par le moteur pour garder la partie équilibrée ;
+- **🤝 alliances** entre villes du même camp (onglet Alliés, 4 villes max) : pas d'attaque entre alliés, renforts automatiques (20 % de la défense de chaque allié) quand l'un d'eux se fait attaquer ou manifester dessus, dons d'argent, chat secret, nom d'alliance et score d'alliance ;
 - le meilleur score à la fin du mandat gagne.
 
 ### Brancher Claude (facultatif)

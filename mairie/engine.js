@@ -206,6 +206,8 @@
       joueurs: {},
       ordre: [],
       convois: [],
+      alliances: [],
+      invitations: [],
       journal: [],
       chat: [],
       prochainId: 1,
@@ -403,6 +405,38 @@
     return base * (1 + (60 - j.humeur) / 80) * Math.max(0.3, 1 - 0.08 * j.bat.cameras + effetsAjouts(j).manifs) * (0.5 + j.pop / 4000);
   }
 
+  // ----- Alliances entre villes du même camp -----
+  const TAILLE_ALLIANCE = 4, PART_RENFORT = 0.2;
+  function allianceDe(s, id) { return (s.alliances || []).find(a => a.membres.includes(id)) || null; }
+  function allies(s, id) { const a = allianceDe(s, id); return a ? a.membres.filter(m => m !== id && s.joueurs[m]) : []; }
+  const sontAllies = (s, a, b) => a !== b && allies(s, a).includes(b);
+  // Les alliés envoient une partie de leurs forces quand un des leurs est attaqué
+  function renforts(s, id) {
+    let total = 0; const noms = [];
+    for (const m of allies(s, id)) { const r = puissanceDef(s.joueurs[m]) * PART_RENFORT; if (r >= 1) { total += r; noms.push(s.joueurs[m].ville.nom); } }
+    return { total, noms };
+  }
+  // Petites colonnes visibles sur la carte : les renforts qui partent aider un allié
+  function envoyerRenfortsVisibles(s, id, arrivee) {
+    const cible = s.joueurs[id];
+    for (const m of allies(s, id)) {
+      const a = s.joueurs[m], u = {};
+      for (const k in a.unites) { const n = Math.ceil((a.unites[k] || 0) * PART_RENFORT); if (n > 0 && UNITES[k]) u[k] = n; }
+      if (!nbUnites(u)) continue;
+      const duree = Math.max(4, Math.min(dureeTrajet(a.ville, cible.ville), arrivee - s.t));
+      s.convois.push({ id: s.prochainId++, de: m, vers: id, unites: u, depart: arrivee - duree, arrivee, retour: false, renfort: true });
+    }
+  }
+  function nouvelleAlliance(s, a, b) {
+    const al = { id: s.prochainId++, nom: `Alliance ${s.joueurs[a].ville.nom}–${s.joueurs[b].ville.nom}`.slice(0, 40), membres: [a, b], camp: s.joueurs[a].camp };
+    s.alliances.push(al); return al;
+  }
+  function quitterAlliance(s, id) {
+    const al = allianceDe(s, id); if (!al) return;
+    al.membres = al.membres.filter(m => m !== id);
+    if (al.membres.length < 2) s.alliances = s.alliances.filter(x => x !== al);
+  }
+
   // ----- Actions des joueurs -----
   function action(s, id, a) {
     const j = s.joueurs[id];
@@ -467,6 +501,7 @@
         const cible = s.joueurs[a.cible];
         if (!cible || cible.id === id) return { ok: false, msg: 'Cible invalide.' };
         if (s.t < s.treve) return { ok: false, msg: `Trêve républicaine encore ${Math.ceil(s.treve - s.t)} s.` };
+        if (sontAllies(s, id, cible.id)) return { ok: false, msg: `${cible.ville.nom} est ton allié !` };
         if ((cible.protege || 0) > s.t) return { ok: false, msg: `${cible.ville.nom} vient d’être pillée : protégée encore ${Math.ceil(cible.protege - s.t)} s.` };
         const envoi = {}; let total = 0;
         for (const k in UNITES) {
@@ -479,12 +514,68 @@
         const duree = dureeTrajet(j.ville, cible.ville);
         s.convois.push({ id: s.prochainId++, de: id, vers: cible.id, unites: envoi, depart: s.t, arrivee: s.t + duree, retour: false });
         log(s, campDe(j).attaque(j, cible), null);
+        envoyerRenfortsVisibles(s, cible.id, s.convois[s.convois.length - 1].arrivee);
         return { ok: true, msg: `Troupes en route vers ${cible.ville.nom} (${Math.round(duree)} s).` };
       }
       case 'chat': {
         const txt = String(a.txt || '').slice(0, 200).trim();
-        if (txt) { s.chat.push({ id: s.prochainId++, t: Math.round(s.t), de: j.nom, couleur: j.couleur, txt }); if (s.chat.length > 80) s.chat.shift(); }
+        const al = a.alliance ? allianceDe(s, id) : null;
+        if (a.alliance && !al) return { ok: false, msg: 'Tu n’as pas d’alliance.' };
+        if (txt) { s.chat.push({ id: s.prochainId++, t: Math.round(s.t), de: j.nom, couleur: j.couleur, txt, pour: al ? [...al.membres] : undefined, alliance: al ? al.nom : undefined }); if (s.chat.length > 80) s.chat.shift(); }
         return { ok: true };
+      }
+      case 'allianceInviter': {
+        s.alliances = s.alliances || []; s.invitations = s.invitations || [];
+        const c = s.joueurs[a.cible];
+        if (!c || c.id === id) return { ok: false };
+        if (c.camp !== j.camp) return { ok: false, msg: 'On ne s’allie qu’avec une ville de son camp !' };
+        if (sontAllies(s, id, c.id)) return { ok: false, msg: 'Vous êtes déjà alliés.' };
+        const mienne = allianceDe(s, id), sienne = allianceDe(s, c.id);
+        if (mienne && sienne) return { ok: false, msg: `${c.ville.nom} est déjà dans une autre alliance.` };
+        if ((mienne || sienne) && (mienne || sienne).membres.length >= TAILLE_ALLIANCE) return { ok: false, msg: `Une alliance, c’est ${TAILLE_ALLIANCE} villes maximum.` };
+        if (s.invitations.some(i => i.de === id && i.vers === c.id)) return { ok: false, msg: 'Invitation déjà envoyée.' };
+        s.invitations.push({ id: s.prochainId++, de: id, vers: c.id, t: s.t });
+        log(s, `🤝 ${j.nom} (${j.ville.nom}) te propose une alliance ! Réponds dans l’onglet Alliés.`, c.id);
+        return { ok: true, msg: `🤝 Proposition envoyée à ${c.nom}.` };
+      }
+      case 'allianceRepondre': {
+        s.invitations = s.invitations || [];
+        const inv = s.invitations.find(i => i.de === a.de && i.vers === id);
+        if (!inv) return { ok: false, msg: 'Cette proposition a expiré.' };
+        s.invitations = s.invitations.filter(i => i !== inv);
+        const autre = s.joueurs[inv.de]; if (!autre) return { ok: false };
+        if (!a.oui) { log(s, `🙅 ${j.nom} a refusé ton alliance.`, autre.id); return { ok: true, msg: 'Proposition refusée.' }; }
+        const mienne = allianceDe(s, id), sienne = allianceDe(s, autre.id);
+        if (mienne && sienne) return { ok: false, msg: 'Vous êtes déjà chacun dans une alliance.' };
+        const al = mienne || sienne;
+        if (al) {
+          if (al.membres.length >= TAILLE_ALLIANCE) return { ok: false, msg: 'Cette alliance est complète.' };
+          al.membres.push(mienne ? autre.id : id);
+        } else nouvelleAlliance(s, autre.id, id);
+        const nomAl = allianceDe(s, id).nom;
+        log(s, `🤝 ${j.ville.nom} et ${autre.ville.nom} sont maintenant alliés (« ${nomAl} ») !`, null);
+        s.invitations = s.invitations.filter(i => !(i.de === id && i.vers === autre.id));
+        return { ok: true, msg: `🤝 Alliance avec ${autre.ville.nom} !` };
+      }
+      case 'allianceQuitter': {
+        const al = allianceDe(s, id); if (!al) return { ok: false };
+        quitterAlliance(s, id);
+        log(s, `💔 ${j.ville.nom} quitte « ${al.nom} ».`, null);
+        return { ok: true, msg: 'Tu as quitté l’alliance.' };
+      }
+      case 'allianceNom': {
+        const al = allianceDe(s, id); if (!al) return { ok: false };
+        const nom = texte(a.nom, 40); if (!nom) return { ok: false };
+        al.nom = nom; return { ok: true, msg: `L’alliance s’appelle maintenant « ${nom} ».` };
+      }
+      case 'don': {
+        const c = s.joueurs[a.cible];
+        if (!c || !sontAllies(s, id, c.id)) return { ok: false, msg: 'On ne fait des dons qu’à ses alliés.' };
+        const m = Math.floor(Math.min(num(a.montant, 0, 5000, 0), j.argent));
+        if (m < 10) return { ok: false, msg: 'Pas assez d’argent.' };
+        j.argent -= m; c.argent += m;
+        log(s, `💝 ${j.ville.nom} envoie ${m} € à ${c.ville.nom}.`, null);
+        return { ok: true, msg: `💝 ${m} € envoyés à ${c.ville.nom}.` };
       }
     }
     return { ok: false };
@@ -504,7 +595,9 @@
 
   function manif(s, j) {
     const force = forceManif(s, j) * rnd(0.85, 1.2);
-    const def = puissanceDef(j);
+    const R = renforts(s, j.id);
+    const def = puissanceDef(j) + R.total;
+    const aide = R.noms.length ? ` 🤝 Renforts de ${R.noms.join(', ')} (+${Math.round(R.total)}).` : '';
     const titre = j.manifAnnoncee || menacesDe(j)[Math.floor(Math.random() * menacesDe(j).length)];
     j.manifAnnoncee = null;
     if (def >= force) {
@@ -514,7 +607,7 @@
       j.stats.manifsGagnees++;
       const prime = Math.round(force * 2);
       j.argent += prime;
-      log(s, `✅ ${j.ville.nom} : « ${titre} » — repoussé ! (force ${Math.round(force)} contre ${Math.round(def)}) +${prime} € ${campDe(j).prime}.`, j.id);
+      log(s, `✅ ${j.ville.nom} : « ${titre} » — repoussé ! (force ${Math.round(force)} contre ${Math.round(def)}) +${prime} € ${campDe(j).prime}.${aide}`, j.id);
       log(s, `✅ ${j.ville.nom} a tenu face ${campDe(j).face}.`, null);
     } else {
       const p = pertes(j.unites, 0.3);
@@ -529,7 +622,7 @@
         const bats = Object.keys(j.bat).filter(b => b !== 'mairie' && j.bat[b] > 0);
         if (bats.length) { const b = bats[Math.floor(Math.random() * bats.length)]; j.bat[b]--; retirerUnBatiment(j, b); detail = ` ${infoBat(j, b).nom} détruit(e) !`; }
       }
-      log(s, `🔥 ${j.ville.nom} : « ${titre} » — la ville est débordée ! (force ${Math.round(force)} contre ${Math.round(def)}) −${casse} € de casse, −7 % d’habitants.${detail}`, j.id);
+      log(s, `🔥 ${j.ville.nom} : « ${titre} » — la ville est débordée ! (force ${Math.round(force)} contre ${Math.round(def)}) −${casse} € de casse, −7 % d’habitants.${detail}${aide}`, j.id);
       log(s, `🔥 ${j.ville.nom} s’est fait déborder par ${campDe(j).ennemis} !`, null);
     }
     j.prochaineManif = s.t + rnd(50, 75);
@@ -538,14 +631,17 @@
   function arriveeConvoi(s, c) {
     const att = s.joueurs[c.de], def = s.joueurs[c.vers];
     if (!att || !def) return;
+    if (c.renfort) return; // purement visuel : l'aide est comptée dans la bataille
     if (c.retour) {
-      for (const k in c.unites) att.unites[k] += c.unites[k];
+      for (const k in c.unites) att.unites[k] = (att.unites[k] || 0) + c.unites[k];
       if (c.butin) { att.argent += c.butin; }
       log(s, `🏠 Les troupes de ${att.ville.nom} sont rentrées${c.butin ? ` avec ${c.butin} € de butin` : ''}.`, att.id);
       return;
     }
     const A = puissanceAtk(c.unites) * (att.camp !== def.camp ? BONUS_IDEOLOGIE : 1) * rnd(0.9, 1.1);
-    const D = puissanceDef(def) * rnd(0.9, 1.1);
+    const R = renforts(s, def.id);
+    const D = (puissanceDef(def) + R.total) * rnd(0.9, 1.1);
+    const aide = R.noms.length ? ` 🤝 avec les renforts de ${R.noms.join(', ')}` : '';
     let survivants;
     if (A > D) {
       const pa = pertes(c.unites, 0.5 * D / A); survivants = { ...c.unites }; retirer(survivants, pa);
@@ -562,7 +658,7 @@
       const pd = pertes(def.unites, 0.3 * A / Math.max(D, 1)); retirer(def.unites, pd);
       def.stats.victoires++; att.stats.defaites++;
       def.humeur = clamp(def.humeur + 3, 0, 100);
-      log(s, `🛡️ ${def.ville.nom} a repoussé l’attaque de ${att.ville.nom} ! (${Math.round(A)} contre ${Math.round(D)})`, null);
+      log(s, `🛡️ ${def.ville.nom} a repoussé l’attaque de ${att.ville.nom}${aide} ! (${Math.round(A)} contre ${Math.round(D)})`, null);
       if (nbUnites(survivants)) s.convois.push({ id: s.prochainId++, de: att.id, vers: def.id, unites: survivants, depart: s.t, arrivee: s.t + (c.arrivee - c.depart), retour: true, butin: 0 });
     }
   }
@@ -570,6 +666,12 @@
   // ----- Robots (maires gérés par l'ordinateur) -----
   function cerveauBot(s, j) {
     const faire = a => action(s, j.id, a);
+    // les robots répondent aux propositions d'alliance (et en font parfois)
+    for (const inv of (s.invitations || []).filter(i => i.vers === j.id && s.t - i.t > 4)) faire({ type: 'allianceRepondre', de: inv.de, oui: Math.random() < 0.75 });
+    if (Math.random() < 0.03 && !allianceDe(s, j.id)) {
+      const amis = Object.values(s.joueurs).filter(x => x.id !== j.id && x.camp === j.camp && (!allianceDe(s, x.id) || allianceDe(s, x.id).membres.length < TAILLE_ALLIANCE));
+      if (amis.length) faire({ type: 'allianceInviter', cible: amis[Math.floor(Math.random() * amis.length)].id });
+    }
     const prochaine = forceManif(s, j) * 1.35;
     if (j.humeur < 35 && j.impots !== 'bas') faire({ type: 'impots', niveau: 'bas' });
     else if (j.humeur > 70 && j.impots !== 'hauts') faire({ type: 'impots', niveau: 'hauts' });
@@ -603,8 +705,8 @@
     if (s.t > s.treve && Math.random() < 0.15) {
       const envoi = {}; for (const k of ['soldat', 'para', 'blinde', 'rafale']) envoi[k] = j.unites[k];
       const atk = puissanceAtk(envoi);
-      if (atk > 30 && !s.convois.some(c => c.de === j.id)) {
-        const cibles = Object.values(s.joueurs).filter(x => x.id !== j.id && !((x.protege || 0) > s.t) && puissanceDef(x) * 1.3 < atk);
+      if (atk > 30 && !s.convois.some(c => c.de === j.id && !c.renfort)) {
+        const cibles = Object.values(s.joueurs).filter(x => x.id !== j.id && !sontAllies(s, j.id, x.id) && !((x.protege || 0) > s.t) && puissanceDef(x) * 1.3 < atk);
         if (cibles.length) {
           cibles.sort((a, b) => (a.camp === j.camp) - (b.camp === j.camp) || distanceKm(j.ville, a.ville) - distanceKm(j.ville, b.ville));
           faire({ type: 'attaquer', cible: cibles[0].id, unites: envoi });
@@ -639,11 +741,13 @@
       const preavis = 12 + 5 * j.bat.cameras;
       if (!j.manifAnnoncee && s.t >= j.prochaineManif - preavis) {
         j.manifAnnoncee = menacesDe(j)[Math.floor(Math.random() * menacesDe(j).length)];
+        envoyerRenfortsVisibles(s, j.id, j.prochaineManif);
         log(s, `📢 Alerte à ${j.ville.nom} : « ${j.manifAnnoncee} » arrive dans ${Math.round(j.prochaineManif - s.t)} s (force estimée ≈ ${Math.round(forceManif(s, j))}).`, j.id);
       }
       if (s.t >= j.prochaineManif) manif(s, j);
       if (j.bot) { j._botT = (j._botT || 0) + dt; if (j._botT > 3) { j._botT = 0; cerveauBot(s, j); } }
     }
+    s.invitations = (s.invitations || []).filter(i => s.t - i.t < 90 && s.joueurs[i.de] && s.joueurs[i.vers]);
     const arrives = s.convois.filter(c => s.t >= c.arrivee);
     s.convois = s.convois.filter(c => s.t < c.arrivee);
     for (const c of arrives) arriveeConvoi(s, c);
@@ -659,7 +763,8 @@
   }
 
   const api = {
-    VILLES, BATIMENTS, UNITES, IMPOTS, MANIFS, CAMPS, EMBLEMES, COULEURS, GEO, BONUS_IDEOLOGIE,
+    VILLES, BATIMENTS, UNITES, IMPOTS, MANIFS, CAMPS, EMBLEMES, COULEURS, GEO, BONUS_IDEOLOGIE, TAILLE_ALLIANCE, PART_RENFORT,
+    allianceDe, allies, sontAllies, renforts,
     proj, projInverse, ajouterContenu, appliquerMods, autoriseCamp, effetsAjouts, dansRegion, campDe, infoBat, infoUnite, humeurImpots,
     nouvellePartie, ajouterJoueur, action, tick, classement,
     puissanceDef, puissanceAtk, revenu, entretien, popMax, score, forceManif, prixBatiment, maxBatiment, distanceKm, dureeTrajet, grilleDe, auBordDuneRoute, cle, PRIX_ROUTE, EMPRISE, casesDe,

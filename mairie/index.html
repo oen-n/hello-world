@@ -109,6 +109,7 @@
       <li>⚔️ Attaquer une ville du camp d’en face donne <b>+20 % d’attaque</b> (motivation idéologique&nbsp;!).</li>
       <li>⚔️ Après la trêve de 3 minutes, envoie tes troupes <b>piller les villes de tes potes</b>. L’attaque doit dépasser leur défense. Attention : les troupes parties ne défendent plus ta ville&nbsp;!</li>
       <li>🛡️ Une ville pillée est protégée 90 secondes.</li>
+      <li>🤝 <b>Alliances</b> (onglet Alliés) : entre villes du même camp, jusqu’à 4. Pas d’attaque entre alliés, renforts automatiques quand l’un d’eux est attaqué, dons d’argent et chat secret.</li>
       <li>🤖 <b>L’IA du jeu</b> : dans l’onglet « IA &amp; Infos » (ou en écrivant « @ia … » dans le chat), demandez-lui d’ajouter ce que vous voulez — un bâtiment, une troupe, un événement, une nouvelle manif — et ça apparaît dans le jeu pour tout le monde.</li>
       <li>🏆 À la fin du mandat, le plus gros score gagne (habitants, bâtiments, manifs repoussées, victoires, butin).</li>
     </ul>
@@ -152,12 +153,14 @@
         <button data-onglet="ville" class="actif">🏛️ Ville</button>
         <button data-onglet="forces">👮 Forces</button>
         <button data-onglet="attaque">⚔️ Attaque</button>
+        <button data-onglet="allies">🤝 Alliés <i id="badge-allies" class="badge" hidden></i></button>
         <button data-onglet="classement">🏆 Score</button>
-        <button data-onglet="journal">🤖 IA &amp; Infos <i id="badge-chat" hidden></i></button>
+        <button data-onglet="journal">🤖 Infos <i id="badge-chat" hidden></i></button>
       </nav>
       <div id="o-ville" class="onglet"></div>
       <div id="o-forces" class="onglet" hidden></div>
       <div id="o-attaque" class="onglet" hidden></div>
+      <div id="o-allies" class="onglet" hidden></div>
       <div id="o-classement" class="onglet" hidden></div>
       <div id="o-journal" class="onglet" hidden>
         <form id="ia-form" class="ia-box">
