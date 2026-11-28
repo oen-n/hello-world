@@ -125,13 +125,15 @@
     <div id="carte-zone">
       <svg id="carte" viewBox="0 0 1020 990" aria-label="Carte des Pays de la Loire"></svg>
       <canvas id="foule"></canvas>
+      <canvas id="vue-ville" hidden></canvas>
+      <div id="outils" hidden></div>
       <div id="zoom">
-        <button id="z-ville" title="Zoomer sur ma ville">🔍 Ma ville</button>
+        <button id="z-ville" title="Voir ma ville">🏙️ Ma ville</button>
         <button id="z-region" title="Voir toute la région">🗺️ Région</button>
         <button id="z-plus" title="Zoomer">＋</button>
         <button id="z-moins" title="Dézoomer">－</button>
       </div>
-      <div id="legende-carte">Touche une ville ennemie pour l’attaquer · molette ou ＋／－ pour zoomer</div>
+      
     </div>
 
     <div id="panneau">
@@ -168,6 +170,7 @@
 <script src="vendor/peerjs.min.js"></script>
 <script src="engine.js"></script>
 <script src="anim.js"></script>
+<script src="ville.js"></script>
 <script src="net.js"></script>
 <script src="app.js"></script>
 </body>

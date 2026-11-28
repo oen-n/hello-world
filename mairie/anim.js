@@ -409,5 +409,10 @@
     ctx.fillText(txt, 0, 0); ctx.restore(); ctx.textBaseline = 'alphabetic';
   }
 
-  window.Foule = { init, frame, rayon };
+  // Outils de dessin partagés avec la vue « Ma ville »
+  function avecCtx(c, f) { const ancien = ctx; ctx = c; try { f(); } finally { ctx = ancien; } }
+  window.Foule = {
+    init, frame, rayon,
+    dessin: { avecCtx, bonhomme, char, camion, ballon, avion, dessinerPerso, tenueDe, TENUES, TENUES_GAUCHE, PEAUX, HABITS, MANIF, PANCARTES, PANCARTES_DROITE, PANCARTES_GAUCHE, ROUSPETE },
+  };
 })();

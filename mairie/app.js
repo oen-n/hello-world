@@ -21,6 +21,7 @@
   let hote = null, client = null, estHote = false;
   let onglet = 'ville';
   let cibleAttaque = null;
+  let vue = 'ville', idVu = null, outil = null; // vue « Ma ville » (isométrique) ou carte de la région
   const envoi = {};           // troupes choisies pour l'attaque
   let dernierChat = 0;
 
@@ -199,7 +200,9 @@
     $('#h-code').textContent = etat.code;
     history.replaceState(null, '', location.pathname + '?code=' + etat.code + (R.LOCAL ? '&local' : ''));
     dessinerFond();
-    if (window.innerWidth < 820 && etat.joueurs[monId]) { const [x, y] = P(etat.joueurs[monId].ville); zoomSur(x, y, 480); }
+    idVu = monId;
+    window.Ville.init($('#vue-ville'), { onCase: toucherCase });
+    choisirVue('ville');
     requestAnimationFrame(animer);
   }
 
@@ -230,7 +233,9 @@
   $('#panneau').addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
     const d = b.dataset;
-    if (d.act === 'construire') agir({ type: 'construire', bat: d.bat });
+    if (d.act === 'construire') { if (d.bat === 'mairie') agir({ type: 'construire', bat: 'mairie' }); else { choisirOutil(d.bat); toast('Touche une case verte au bord d’une route pour construire.'); } }
+    else if (d.act === 'voir') { idVu = d.id; choisirVue('ville'); }
+    else if (d.act === 'outil') choisirOutil(d.outil === outil ? null : d.outil || null);
     else if (d.act === 'recruter') agir({ type: 'recruter', unite: d.unite, n: +d.n });
     else if (d.act === 'impots') agir({ type: 'impots', niveau: d.niveau });
     else if (d.act === 'cible') { cibleAttaque = d.id; choisirOnglet('attaque'); }
@@ -278,10 +283,51 @@
   function zoomSur(x, y, w) { w = Math.max(160, Math.min(VB0.w, w)); const h = w * VB0.h / VB0.w; vbCible = { x: x - w / 2, y: y - h / 2, w, h }; }
 
   // Boutons de zoom, molette, glisser
-  $('#z-ville').onclick = () => { const moi = etat && etat.joueurs[monId]; if (!moi) return; const [x, y] = P(moi.ville); zoomSur(x, y, 300); zoomMaVille = true; };
-  $('#z-region').onclick = () => { vbCible = { ...VB0 }; zoomMaVille = false; };
-  $('#z-plus').onclick = () => zoomSur(vbCible.x + vbCible.w / 2, vbCible.y + vbCible.h / 2, vbCible.w / 1.6);
-  $('#z-moins').onclick = () => zoomSur(vbCible.x + vbCible.w / 2, vbCible.y + vbCible.h / 2, vbCible.w * 1.6);
+  $('#z-ville').onclick = () => { idVu = monId; choisirVue('ville'); };
+  $('#z-region').onclick = () => { choisirVue('region'); };
+  $('#z-plus').onclick = () => vue === 'ville' ? window.Ville.zoomer(1.3) : zoomSur(vbCible.x + vbCible.w / 2, vbCible.y + vbCible.h / 2, vbCible.w / 1.6);
+  $('#z-moins').onclick = () => vue === 'ville' ? window.Ville.zoomer(1 / 1.3) : zoomSur(vbCible.x + vbCible.w / 2, vbCible.y + vbCible.h / 2, vbCible.w * 1.6);
+
+  // ---------- Vue « Ma ville » ----------
+  function choisirVue(v) {
+    vue = v;
+    $('#carte').hidden = $('#foule').hidden = v === 'ville';
+    $('#vue-ville').hidden = v !== 'ville';
+    $('#z-ville').classList.toggle('actif', v === 'ville'); $('#z-region').classList.toggle('actif', v !== 'ville');
+    if (v !== 'ville') choisirOutil(null);
+    majBarreOutils();
+  }
+  function choisirOutil(o) {
+    outil = o;
+    if (o && (vue !== 'ville' || idVu !== monId)) { idVu = monId; choisirVue('ville'); }
+    majBarreOutils(); rendre(true);
+  }
+  function majBarreOutils() {
+    const b = $('#outils');
+    const moi = etat && etat.joueurs[monId], autre = etat && idVu !== monId && etat.joueurs[idVu];
+    b.hidden = vue !== 'ville';
+    if (vue !== 'ville' || !moi) return;
+    if (autre) { b.innerHTML = `<span>👀 Ville de <b>${esc(autre.nom)}</b> : ${esc(autre.ville.nom)} ${M.campDe(autre).emoji}</span><button data-outil="moi">🏙️ Retour à ma ville</button>`; return; }
+    const nom = outil === 'route' ? `🛣️ Route (${M.PRIX_ROUTE} €)` : outil === 'detruire' ? '🚜 Démolir' : outil ? `${M.infoBat(moi, outil).emoji} ${M.infoBat(moi, outil).nom} (${fmt(M.prixBatiment(outil, moi.bat[outil]))} €)` : '';
+    b.innerHTML = `<button data-outil="route" class="${outil === 'route' ? 'actif' : ''}">🛣️ Route</button><button data-outil="detruire" class="${outil === 'detruire' ? 'actif' : ''}">🚜 Démolir</button>`
+      + (outil ? `<span>${nom} — touche une case${outil !== 'route' && outil !== 'detruire' ? ' au bord d’une route' : ''}</span><button data-outil="">✋ Fini</button>` : `<span class="astuce">Choisis un bâtiment dans l’onglet 🏛️ Ville</span>`);
+  }
+  $('#outils').addEventListener('click', e => {
+    const b = e.target.closest('[data-outil]'); if (!b) return;
+    if (b.dataset.outil === 'moi') { idVu = monId; majBarreOutils(); return; }
+    choisirOutil(b.dataset.outil === outil ? null : b.dataset.outil || null);
+  });
+  function toucherCase(x, y) {
+    if (!etat || idVu !== monId) return;
+    if (!outil) {
+      const g = M.grilleDe(etat.joueurs[monId]), type = g.cases[x + ',' + y];
+      if (type && type !== 'route') toast(`${M.infoBat(etat.joueurs[monId], type).emoji} ${M.infoBat(etat.joueurs[monId], type).nom}`);
+      return;
+    }
+    if (outil === 'route') agir({ type: 'route', x, y });
+    else if (outil === 'detruire') agir({ type: 'detruire', x, y });
+    else agir({ type: 'construire', bat: outil, x, y });
+  }
   function versCarte(cx, cy) { const m = $('#carte').getScreenCTM().inverse(); return [m.a * cx + m.e, m.d * cy + m.f]; }
   $('#carte').addEventListener('wheel', e => {
     e.preventDefault();
@@ -305,7 +351,7 @@
     if (aGlisse) return;
     const g = e.target.closest('[data-joueur]'); if (!g) return;
     const id = g.dataset.joueur;
-    if (id === monId) { choisirOnglet('ville'); return; }
+    if (id === monId) { idVu = monId; choisirVue('ville'); return; }
     cibleAttaque = id; choisirOnglet('attaque');
   });
 
@@ -351,7 +397,8 @@
         html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="trajet${!c.retour && c.vers === monId ? ' danger' : ''}" stroke="${a.couleur}"/>`;
       }
       calqueConvois.innerHTML = html;
-      window.Foule.frame(etat, t, monId);
+      if (vue === 'ville') window.Ville.frame(etat, t, etat.joueurs[idVu] ? idVu : monId, outil, monId);
+      else window.Foule.frame(etat, t, monId);
       const r = Math.max(0, etat.duree ? etat.duree - t : 0);
       $('#h-temps').textContent = etat.duree ? `${Math.floor(r / 60)}:${String(Math.floor(r % 60)).padStart(2, '0')}` : '∞';
     }
@@ -394,6 +441,7 @@
     } else al.hidden = true;
 
     dessinerVilles();
+    majBarreOutils();
     if (onglet === 'ville') rendreVille(moi);
     else if (onglet === 'forces') rendreForces(moi);
     else if (onglet === 'attaque') rendreAttaque(moi);
@@ -416,12 +464,16 @@
       const I = M.IMPOTS[k], hu = M.humeurImpots(moi, k);
       h += `<button data-act="impots" data-niveau="${k}" class="${moi.impots === k ? 'actif' : ''}">${I.nom}<small>×${I.mult} · humeur ${hu >= 0 ? '+' : ''}${hu}</small></button>`;
     }
-    h += `</div><p class="petit">Revenus ${M.revenu(moi).toFixed(1)} €/s − entretien des troupes ${M.entretien(moi).toFixed(1)} €/s</p><h3>🏗️ Bâtiments</h3><div class="liste">`;
+    h += `</div><p class="petit">Revenus ${M.revenu(moi).toFixed(1)} €/s − entretien des troupes ${M.entretien(moi).toFixed(1)} €/s</p>
+      <h3>🏗️ Construire</h3><p class="petit">Choisis un bâtiment puis touche une case au bord d’une route dans ta ville. 🛣️ Les routes coûtent ${M.PRIX_ROUTE} €.</p>
+      <div class="choix"><button data-act="outil" data-outil="route" class="${outil === 'route' ? 'actif' : ''}">🛣️ Route</button><button data-act="outil" data-outil="detruire" class="${outil === 'detruire' ? 'actif' : ''}">🚜 Démolir</button></div><div class="liste">`;
     for (const k in M.BATIMENTS) {
-      const B = M.infoBat(moi, k), n = moi.bat[k], p = M.prixBatiment(k, n);
-      const max = n >= B.max, bloque = k !== 'mairie' && n + 1 > moi.bat.mairie + 1;
-      h += `<div class="ligne"><div class="ico">${B.emoji}</div><div class="txt"><b>${B.nom}</b> <span class="niv">niv. ${n}</span><small>${B.desc}</small></div>
-        <button data-act="construire" data-bat="${k}" ${max || bloque || moi.argent < p ? 'disabled' : ''}>${max ? 'Max' : bloque ? '🔒 Mairie' : (n ? '⬆️ ' : '🔨 ') + fmt(p) + ' €'}</button></div>`;
+      const B = M.infoBat(moi, k), n = moi.bat[k] || 0, p = M.prixBatiment(k, n);
+      const lim = M.maxBatiment(moi, k), max = n >= B.max, bloque = !max && n >= lim;
+      const niv = k === 'mairie' ? `niv. ${n}` : `× ${n}`;
+      const label = max ? 'Max' : bloque ? '🔒 Mairie' : k === 'mairie' ? '⬆️ ' + fmt(p) + ' €' : (outil === k ? '✋ ' : '🔨 ') + fmt(p) + ' €';
+      h += `<div class="ligne${outil === k ? ' moi' : ''}"><div class="ico">${B.emoji}</div><div class="txt"><b>${B.nom}</b> <span class="niv">${niv}</span><small>${B.desc}</small></div>
+        <button data-act="${outil === k ? 'outil' : 'construire'}" data-bat="${k}" data-outil="" ${max || bloque || (moi.argent < p && outil !== k) ? 'disabled' : ''}>${label}</button></div>`;
     }
     $('#o-ville').innerHTML = h + '</div>';
   }
@@ -432,7 +484,7 @@
       const U = M.infoUnite(moi, k);
       const ok = !U.req || moi.bat[U.req[0]] >= U.req[1];
       h += `<div class="ligne${ok ? '' : ' verrou'}"><div class="ico">${U.emoji}</div><div class="txt"><b>${U.nom}</b> <span class="niv">× ${moi.unites[k]}</span>
-        <small>⚔️ ${U.atk} · 🛡️ ${U.def} · ${fmt(U.prix)} € · entretien ${U.entretien} €/s${ok ? '' : ` · 🔒 ${M.infoBat(moi, U.req[0]).nom} niv. ${U.req[1]}`}</small></div>
+        <small>⚔️ ${U.atk} · 🛡️ ${U.def} · ${fmt(U.prix)} € · entretien ${U.entretien} €/s${ok ? '' : ` · 🔒 ${U.req[1]} × ${M.infoBat(moi, U.req[0]).nom}`}</small></div>
         <div class="btns"><button data-act="recruter" data-unite="${k}" data-n="1" ${!ok || moi.argent < U.prix ? 'disabled' : ''}>+1</button><button data-act="recruter" data-unite="${k}" data-n="5" ${!ok || moi.argent < U.prix * 5 ? 'disabled' : ''}>+5</button></div></div>`;
     }
     h += '</div>';
@@ -460,7 +512,7 @@
     h += '</div>';
     const cible = etat.joueurs[cibleAttaque];
     if (cible && cible.id !== monId) {
-      h += `<h3>⚔️ Troupes à envoyer sur ${esc(cible.ville.nom)}</h3><div class="liste">`;
+      h += `<button class="secondaire" data-act="voir" data-id="${esc(cible.id)}">👀 Voir la ville de ${esc(cible.nom)}</button><h3>⚔️ Troupes à envoyer sur ${esc(cible.ville.nom)}</h3><div class="liste">`;
       let atk = 0, garde = 0;
       for (const k in M.UNITES) {
         const U = M.infoUnite(moi, k);

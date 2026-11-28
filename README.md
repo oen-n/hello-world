@@ -103,7 +103,8 @@ Jeu entre potes, en ligne : `https://oen-n.github.io/hello-world/mairie/`
 - Chacun crée sa ville dans les Pays de la Loire : son nom, l'endroit sur la carte (ou une vraie commune), sa couleur, son emblème ;
 - chacun choisit son camp : **gauche** (militants, syndicats, étudiants, black bloc, camion sono, montgolfière) ou **droite** (police, CRS, gendarmes, armée, blindés, Rafale) ;
 - chaque camp se fait attaquer par celui d'en face (gauchos d'un côté ; préfet, identitaires, promoteurs de l'autre), et attaquer le camp adverse donne +20 % ;
-- la carte est remplie de petits bonhommes animés : habitants, policiers, CRS, soldats, blindés, manifestants avec pancartes, colonnes de troupes en marche (zoom avec la molette ou ＋／－) ;
+- **vue « Ma ville »** en 3D isométrique style pixel : on démarre avec une mairie, un commissariat et deux routes, puis on construit soi-même routes, logements, parcs, caserne… case par case, avec habitants, voitures et forces de l'ordre qui circulent, et les manifs / attaques qui débarquent dans la ville ;
+- la carte de la région est remplie de petits bonhommes animés : habitants, policiers, CRS, soldats, blindés, manifestants avec pancartes, colonnes de troupes en marche (zoom avec la molette ou ＋／－) ;
 - après 3 minutes de trêve, on peut envoyer ses troupes piller les villes des autres ;
 - le meilleur score à la fin du mandat gagne.
 
@@ -112,6 +113,7 @@ Un joueur crée la partie (son navigateur sert de serveur, il garde la page ouve
 | Fichier | Rôle |
 |---|---|
 | `mairie/engine.js` | Règles du jeu (économie, manifs, combats, robots) |
-| `mairie/anim.js` | Animation des petits bonhommes |
+| `mairie/ville.js` | Vue « Ma ville » isométrique (construction, habitants, voitures, manifs) |
+| `mairie/anim.js` | Petits bonhommes sur la carte de la région |
 | `mairie/net.js` | Réseau (hôte / joueurs) |
 | `mairie/app.js`, `index.html`, `style.css` | Interface et carte |
