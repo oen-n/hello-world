@@ -184,6 +184,97 @@
         }
         break;
       }
+      case 'ecole': {
+        // cour de récré devant
+        poly([iso(gx + 0.1, gy + 0.55), iso(gx + 0.9, gy + 0.55), iso(gx + 0.9, gy + 0.95), iso(gx + 0.1, gy + 0.95)], '#d9c9a3');
+        const [hx, hy] = iso(gx + 0.3, gy + 0.75); ctx.fillStyle = '#e63946'; ctx.fillRect(Math.round(hx) - 2, Math.round(hy) - 1, 1, 1); ctx.fillRect(Math.round(hx) + 3, Math.round(hy), 1, 1);
+        const b = bloc(cx, cy - 0.15, 0.86, 0.5, 9, '#f6e3a1', '#f6e3a1', '#dcc67f');
+        toit2pans(b, 5, '#c2410c', '#9a3412', '#dcc67f');
+        fenetres(b.Wb, b.Sb, 9, 1, 4, jour, 0.15);
+        fenetres(b.Sb, b.Eb, 9, 1, 2, jour, 0.15);
+        // la cloche et le drapeau
+        const mid = [(b.N[0] + b.E[0]) / 2, (b.N[1] + b.E[1]) / 2];
+        drapeau(mid[0], mid[1] - 4, j.camp);
+        // des écoliers qui courent dans la cour
+        for (let i = 0; i < 3; i++) {
+          const u = (Math.sin(t * 1.7 + i * 2.1) + 1) / 2;
+          const [ex, ey] = iso(gx + 0.2 + u * 0.6, gy + 0.65 + i * 0.1);
+          ctx.fillStyle = ['#2a9d8f', '#ffb703', '#e76f51'][i]; ctx.fillRect(Math.round(ex), Math.round(ey) - 3, 1, 2);
+          ctx.fillStyle = '#f1c27d'; ctx.fillRect(Math.round(ex), Math.round(ey) - 4, 1, 1);
+        }
+        break;
+      }
+      case 'usine': {
+        const b = bloc(cx + 0.05, cy + 0.05, 0.8, 0.8, 10, '#7a3b2e', '#a5523a', '#853f2c');
+        // toit en dents de scie
+        for (let i = 0; i < 3; i++) {
+          const u0 = i / 3, u1 = (i + 1) / 3, P = (p, q, u) => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u];
+          const a = P(b.W, b.S, u0), c = P(b.W, b.S, u1), a2 = P(b.N, b.E, u0), c2 = P(b.N, b.E, u1);
+          poly([a, a2, [c2[0], c2[1] - 5], [c[0], c[1] - 5]], i % 2 ? '#6b7280' : '#7b8494');
+          poly([[c[0], c[1] - 5], c, c2, [c2[0], c2[1] - 5]], '#9ad0ff');
+        }
+        fenetres(b.Wb, b.Sb, 10, 1, 4, '#ffd27a', 0.2);
+        // cheminées qui fument
+        for (const [ox, oy] of [[-0.25, -0.25], [0.05, -0.3]]) {
+          const ch = bloc(cx + ox, cy + oy, 0.12, 0.12, 24, '#555', '#8b3a2a', '#6e2d20');
+          ctx.fillStyle = '#fff'; ctx.fillRect(Math.round(ch.W[0]), Math.round(ch.W[1]) + 3, 3, 1);
+          for (let f = 0; f < 4; f++) {
+            const k = ((t * 0.5 + f / 4 + ox) % 1 + 1) % 1;
+            ctx.globalAlpha = 0.55 * (1 - k);
+            ctx.fillStyle = '#9ca3af';
+            ctx.beginPath(); ctx.arc(ch.N[0] + 1 + k * 10 + Math.sin(t * 2 + f) * 1.5, ch.N[1] - 2 - k * 22, 2 + k * 5, 0, 7); ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+        if (g) drapeau(b.E[0] - 2, b.E[1], 'gauche');
+        break;
+      }
+      case 'stade': {
+        // 2 × 2 cases : gradins tout autour, pelouse rayée au milieu
+        const X = gx + 1, Y = gy + 1;
+        bloc(X, Y - 0.85, 1.9, 0.25, 12, '#c4c9d0', '#8b929c', '#737a84');
+        bloc(X - 0.85, Y + 0.12, 0.25, 1.45, 12, '#c4c9d0', '#8b929c', '#737a84');
+        for (let i = 0; i < 6; i++) {
+          const x0 = X - 0.65 + i * 0.25, x1 = x0 + 0.25;
+          poly([iso(x0, Y - 0.7), iso(x1, Y - 0.7), iso(x1, Y + 0.8), iso(x0, Y + 0.8)], i % 2 ? '#3fa34d' : '#4cb85a');
+        }
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.7;
+        ctx.beginPath(); const L = [iso(X - 0.6, Y - 0.62), iso(X + 0.82, Y - 0.62), iso(X + 0.82, Y + 0.72), iso(X - 0.6, Y + 0.72)];
+        ctx.moveTo(L[0][0], L[0][1]); L.forEach(p => ctx.lineTo(p[0], p[1])); ctx.closePath();
+        const m1 = iso(X + 0.11, Y - 0.62), m2 = iso(X + 0.11, Y + 0.72); ctx.moveTo(m1[0], m1[1]); ctx.lineTo(m2[0], m2[1]); ctx.stroke();
+        const [lx, ly] = iso(X + 0.11, Y + 0.05); ctx.beginPath(); ctx.ellipse(lx, ly, 6, 3, 0, 0, 7); ctx.stroke();
+        // buts
+        for (const xb of [X - 0.6, X + 0.82]) { const [p1, p2] = [iso(xb, Y - 0.08), iso(xb, Y + 0.18)]; ctx.fillStyle = '#fff'; ctx.fillRect(Math.round(p1[0]), Math.round(p1[1]) - 4, 1, 4); ctx.fillRect(Math.round(p2[0]), Math.round(p2[1]) - 4, 1, 4); ctx.fillRect(Math.round(Math.min(p1[0], p2[0])), Math.round(Math.min(p1[1], p2[1])) - 4, Math.abs(p2[0] - p1[0]) + 1, 1); }
+        // joueurs et ballon
+        for (let i = 0; i < 10; i++) {
+          const u = (Math.sin(t * 1.3 + i * 1.7) + 1) / 2, w = (Math.cos(t * 0.9 + i * 2.3) + 1) / 2;
+          const [px, py] = iso(X - 0.55 + u * 1.3, Y - 0.55 + w * 1.2);
+          ctx.fillStyle = i % 2 ? '#d62828' : '#1d4ed8'; ctx.fillRect(Math.round(px), Math.round(py) - 4, 2, 3);
+          ctx.fillStyle = '#f1c27d'; ctx.fillRect(Math.round(px), Math.round(py) - 5, 2, 1);
+        }
+        const [bx, by] = iso(X + 0.1 + Math.sin(t * 1.1) * 0.6, Y + Math.cos(t * 1.4) * 0.55); ctx.fillStyle = '#fff'; ctx.fillRect(Math.round(bx), Math.round(by) - 1, 2, 2);
+        // supporters dans les gradins du fond, qui sautent
+        for (let r = 0; r < 2; r++) for (let i = 0; i < 26; i++) {
+          const [fx, fy] = iso(X - 0.9 + i * 0.07, Y - 0.95 + r * 0.12);
+          ctx.fillStyle = ['#d62828', '#ffd60a', '#1d4ed8', '#fff', j.couleur][(i + r) % 5];
+          ctx.fillRect(Math.round(fx), Math.round(fy) - 12 + r * 2 - (Math.sin(t * 7 + i * 0.8) > 0.5 ? 1 : 0), 1, 2);
+        }
+        for (let r = 0; r < 2; r++) for (let i = 0; i < 20; i++) {
+          const [fx, fy] = iso(X - 0.95 + r * 0.12, Y - 0.6 + i * 0.07);
+          ctx.fillStyle = ['#ffd60a', '#d62828', j.couleur, '#fff'][(i + r) % 4];
+          ctx.fillRect(Math.round(fx), Math.round(fy) - 12 + r * 2 - (Math.sin(t * 7 + i) > 0.5 ? 1 : 0), 1, 2);
+        }
+        // gradins bas devant (pour voir le terrain)
+        bloc(X + 0.08, Y + 0.9, 1.75, 0.18, 3, '#c4c9d0', '#8b929c', '#737a84');
+        bloc(X + 0.9, Y + 0.05, 0.18, 1.5, 3, '#c4c9d0', '#8b929c', '#737a84');
+        // projecteurs aux coins
+        for (const [ox, oy] of [[-0.95, -0.95], [0.95, -0.95], [-0.95, 0.95], [0.95, 0.95]]) {
+          const [px, py] = iso(X + ox, Y + oy);
+          ctx.fillStyle = '#555'; ctx.fillRect(Math.round(px), Math.round(py) - 30, 1, 30);
+          ctx.fillStyle = '#fff6c2'; ctx.fillRect(Math.round(px) - 2, Math.round(py) - 33, 5, 3);
+        }
+        break;
+      }
       case 'parc': {
         losange(gx, gy, g ? '#7a5a3a' : '#5fae4e');
         if (g) { // jardin partagé : rangées de légumes et un tournesol
@@ -219,6 +310,7 @@
         }
         const type = g.cases[gx + ',' + gy];
         if (type === 'route') { route(g, gx, gy); continue; }
+        if (type === 'stade' || (type && type[0] === '@')) { losange(gx, gy, '#9ca3af'); continue; }
         losange(gx, gy, (gx + gy) % 2 ? '#6fb35a' : '#69ad55');
         if (h > 0.6) { ctx.fillStyle = '#5a9a47'; const [x, y] = iso(gx + h, gy + 0.4); ctx.fillRect(Math.round(x), Math.round(y), 2, 1); }
       }
@@ -406,9 +498,9 @@
     // tout ce qui a de la hauteur est trié par profondeur
     const liste = [];
     for (const k in g.cases) {
-      const type = g.cases[k]; if (type === 'route') continue;
-      const [x, y] = k.split(',').map(Number);
-      liste.push([x + y + 1, () => batiment(type, x, y, j, t)]);
+      const type = g.cases[k]; if (type === 'route' || type[0] === '@') continue;
+      const [x, y] = k.split(',').map(Number), n = (window.Moteur.EMPRISE[type] || 1);
+      liste.push([x + y + 2 * n - 1, () => batiment(type, x, y, j, t)]);
     }
     // arbres décoratifs sur l'herbe libre (et dans la campagne)
     for (let x = -3; x < g.taille + 3; x++) for (let y = -3; y < g.taille + 3; y++) {
@@ -446,8 +538,11 @@
     // case survolée en mode construction
     if (outil && survol && idVu === monId) {
       const [x, y] = survol;
-      const ok = x >= 0 && y >= 0 && x < g.taille && y < g.taille && (outil === 'detruire' ? g.cases[x + ',' + y] && g.cases[x + ',' + y] !== 'mairie' : !g.cases[x + ',' + y] && (outil === 'route' || window.Moteur.auBordDuneRoute(g, x, y)));
-      ctx.globalAlpha = 0.45; losange(x, y, ok ? (outil === 'detruire' ? '#ff9f1c' : '#2dff6b') : '#ff2d2d'); ctx.globalAlpha = 1;
+      const M = window.Moteur, dans = (p, q) => p >= 0 && q >= 0 && p < g.taille && q < g.taille;
+      const emprise = outil === 'route' || outil === 'detruire' ? [[x, y]] : M.casesDe(outil, x, y);
+      const ok = outil === 'detruire' ? dans(x, y) && g.cases[x + ',' + y] && g.cases[x + ',' + y] !== 'mairie'
+        : emprise.every(([p, q]) => dans(p, q) && !g.cases[p + ',' + q]) && (outil === 'route' || emprise.some(([p, q]) => M.auBordDuneRoute(g, p, q)));
+      ctx.globalAlpha = 0.45; emprise.forEach(([p, q]) => losange(p, q, ok ? (outil === 'detruire' ? '#ff9f1c' : '#2dff6b') : '#ff2d2d')); ctx.globalAlpha = 1;
     }
   }
 

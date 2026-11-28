@@ -310,7 +310,7 @@
     if (autre) { b.innerHTML = `<span>👀 Ville de <b>${esc(autre.nom)}</b> : ${esc(autre.ville.nom)} ${M.campDe(autre).emoji}</span><button data-outil="moi">🏙️ Retour à ma ville</button>`; return; }
     const nom = outil === 'route' ? `🛣️ Route (${M.PRIX_ROUTE} €)` : outil === 'detruire' ? '🚜 Démolir' : outil ? `${M.infoBat(moi, outil).emoji} ${M.infoBat(moi, outil).nom} (${fmt(M.prixBatiment(outil, moi.bat[outil]))} €)` : '';
     b.innerHTML = `<button data-outil="route" class="${outil === 'route' ? 'actif' : ''}">🛣️ Route</button><button data-outil="detruire" class="${outil === 'detruire' ? 'actif' : ''}">🚜 Démolir</button>`
-      + (outil ? `<span>${nom} — touche une case${outil !== 'route' && outil !== 'detruire' ? ' au bord d’une route' : ''}</span><button data-outil="">✋ Fini</button>` : `<span class="astuce">Choisis un bâtiment dans l’onglet 🏛️ Ville</span>`);
+      + (outil ? `<span>${nom} — touche une case${outil !== 'route' && outil !== 'detruire' ? ' au bord d’une route' : ''}${M.EMPRISE[outil] ? ` (prend ${M.EMPRISE[outil]}×${M.EMPRISE[outil]} cases)` : ''}</span><button data-outil="">✋ Fini</button>` : `<span class="astuce">Choisis un bâtiment dans l’onglet 🏛️ Ville</span>`);
   }
   $('#outils').addEventListener('click', e => {
     const b = e.target.closest('[data-outil]'); if (!b) return;
@@ -320,7 +320,8 @@
   function toucherCase(x, y) {
     if (!etat || idVu !== monId) return;
     if (!outil) {
-      const g = M.grilleDe(etat.joueurs[monId]), type = g.cases[x + ',' + y];
+      const g = M.grilleDe(etat.joueurs[monId]); let type = g.cases[x + ',' + y];
+      if (type && type[0] === '@') type = g.cases[type.slice(1)];
       if (type && type !== 'route') toast(`${M.infoBat(etat.joueurs[monId], type).emoji} ${M.infoBat(etat.joueurs[monId], type).nom}`);
       return;
     }
