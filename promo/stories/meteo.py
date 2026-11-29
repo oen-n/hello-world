@@ -23,7 +23,8 @@ codes = [v.get('Gazole') for v in sig.values() if v.get('Gazole')]
 from collections import Counter
 c = Counter(codes); top, nb = c.most_common(1)[0]
 LAB = {"BUY_NOW":("✅","Fais le plein maintenant"),"BUY_SOON":("⏳","Bientôt le prix le plus bas"),"WAIT":("📉","Attends, ça baisse encore"),"RISING":("📈","Ça remonte"),"STABLE":("➖","Prix stables")}
-gen = datetime.datetime.fromisoformat(max(d['generated'] for d in deps.values()))
+from zoneinfo import ZoneInfo
+gen = datetime.datetime.now(ZoneInfo("Europe/Paris"))  # prix en vigueur aujourd'hui (derniers relevés officiels)
 JOURS = ["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"]; MOIS = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"]
 date = f"{JOURS[gen.weekday()].capitalize()} {gen.day} {MOIS[gen.month-1]}"
 eur = lambda x: f"{x:.3f}".replace('.', ',') + " €"
