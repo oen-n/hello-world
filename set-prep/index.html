@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prépare ton set</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: punchy, friendly, a mate who sets up your booth for you
+   IDEA: a gig flyer / setlist taped next to the decks
+   PICTURE: the set's energy curve, track by track, drawn large
+   COLOUR and TYPE: flyer yellow ground, black ink, hot red accent; night = black with yellow; Anton + Archivo
+   LAYOUT: form band, then curve, table, cheat-sheet cards, party mode overlay */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffd23f,#14110a);--ink:light-dark(#141108,#fff3c4);--card:light-dark(#fff6d1,#221d10);
+--line:light-dark(#141108,#5b4d22);--acc:light-dark(#d7261b,#ffd23f);--mute:light-dark(#5c4f1c,#c9b980);--ok:light-dark(#1d7a3a,#7fe09a);--warn:light-dark(#b34700,#ffad66)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1,h2{font-family:Anton,Impact,sans-serif;font-weight:400;line-height:1.05;text-wrap:balance;margin:0 0 .3em}
+h1{font-size:clamp(40px,7vw,72px)}h2{font-size:clamp(28px,4vw,40px)}
+h3{margin:0 0 .4em;font-size:18px}
+.lead{max-width:62ch;font-size:17px;margin:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:24px}
+@media(max-width:800px){.grid{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:18px}
+label{display:block;font-weight:600;margin:12px 0 6px}
+textarea,select,input[type=number],input[type=text]{width:100%;font:16px Archivo,sans-serif;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:10px}
+textarea{min-height:170px;resize:vertical}
+button{font:600 16px Archivo,sans-serif;min-height:44px;padding:8px 16px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.go{background:var(--ink);color:var(--bg);font-size:20px;padding:12px 28px}
+button:disabled{opacity:.5;cursor:wait}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:36px;padding:4px 12px;font-size:14px}
+.tabs{display:flex;gap:8px;margin-bottom:8px}.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.hint{font-size:14px;color:var(--mute);margin:6px 0 0}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
+#status{font-weight:600}
+.stats{display:flex;flex-wrap:wrap;gap:28px;margin:8px 0 18px}
+.stats b{display:block;font:400 clamp(30px,5vw,44px)/1 Anton,sans-serif}.stats span{font-size:14px;color:var(--mute)}
+.fig{position:relative;min-height:260px;border:2px solid var(--line);border-radius:14px;background:var(--card)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+table{width:100%;border-collapse:collapse;margin-top:18px;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td input[type]{padding:6px;width:5.2em}td.num{white-space:nowrap}
+.est{color:var(--warn);font-weight:800;margin-left:2px}
+.mv button{min-height:36px;min-width:36px;padding:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin-top:16px}
+.tcard{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:16px}
+.tag{display:inline-block;font-size:13px;font-weight:800;padding:2px 10px;border-radius:99px;background:var(--ink);color:var(--bg);margin-bottom:8px}
+.tag.hard{background:var(--acc);color:var(--card)}
+.tcard ol{margin:8px 0 0;padding-left:1.3em}.tcard li{margin:4px 0}
+.from{font-size:14px;color:var(--mute)}
+.sugg li{margin:6px 0}
+#party{position:fixed;inset:0;background:var(--bg);z-index:9;display:none;flex-direction:column;padding:max(16px,3vw);overflow:auto}
+#party.on{display:flex}
+#party .big{font:400 clamp(30px,6vw,64px)/1.05 Anton,sans-serif;margin:8px 0}
+#party ol{font-size:clamp(18px,2.6vw,26px);line-height:1.4;padding-left:1.3em;max-width:900px}
+#party .nav{display:flex;gap:12px;margin-top:auto;padding-top:20px}
+#party .nav button{flex:1;font-size:20px;min-height:64px}
+.hidden{display:none!important}
+.scroll{overflow-x:auto}
+pre{white-space:pre-wrap;background:var(--card);border:2px solid var(--line);border-radius:10px;padding:12px;font-size:13px;max-height:200px;overflow:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.tcard{animation:pop .35s ease both}@keyframes pop{from{opacity:0;transform:translateY(8px)}}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<section class="band">
+  <h1>Prépare ton set</h1>
+  <p class="lead">Colle tes morceaux et décris ta soirée. L’appli te sort l’ordre, une antisèche pour chaque transition sur ta DDJ-FLX6, et un mode « soirée » à lire pendant que tu mixes.</p>
+  <div class="grid">
+    <div class="box">
+      <h3>1. Tes morceaux</h3>
+      <div class="tabs" role="group" aria-label="Source">
+        <button type="button" id="tabList" aria-pressed="true">Coller une liste</button>
+        <button type="button" id="tabXml" aria-pressed="false">Fichier Rekordbox (XML)</button>
+      </div>
+      <div id="srcList">
+        <textarea id="list" aria-label="Liste des morceaux">Lunazer – Jamaican (Bam Bam) X Talk To You
+Chris Lorenzo, Chromeo – Fancy Footwork
+Dimitri Vegas & Like Mike – Makina Time
+Niska – Allo Doudou</textarea>
+        <p class="hint">Un morceau par ligne, « Artiste – Titre ». Si tu connais le BPM et la tonalité (affichés dans Rekordbox), ajoute-les : <i>Niska – Allo Doudou 100 8A</i>. Les liens Spotify ne marchent pas, mets les titres.</p>
+      </div>
+      <div id="srcXml" class="hidden">
+        <input type="file" id="xmlFile" accept=".xml,text/xml">
+        <label for="plSel">Playlist</label>
+        <select id="plSel"><option value="">Choisis d’abord un fichier</option></select>
+        <p class="hint">Rekordbox : Fichier → Exporter la collection au format xml. Avec ce fichier, BPM, tonalités et repères sont exacts et tu peux réimporter la playlist toute prête.</p>
+      </div>
+    </div>
+    <div class="box">
+      <h3>2. Ta soirée</h3>
+      <div class="chips" id="chips"></div>
+      <label for="party-desc">Décris-la comme tu veux</label>
+      <textarea id="party-desc" style="min-height:110px">Soirée entre potes, des remix et des sons du moment qui font danser, finir sur un son que tout le monde chante.</textarea>
+      <div class="grid" style="margin-top:4px;gap:12px">
+        <div><label for="dur">Durée du set</label><select id="dur"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="60">1 h</option><option value="90">1 h 30</option><option value="120">2 h</option></select></div>
+        <div><label for="shape">Forme</label><select id="shape"><option value="pic">Monter, gros pic, finir en chantant</option><option value="monte">Monter jusqu’à la fin</option><option value="tape">Ça tape tout le temps</option></select></div>
+      </div>
+    </div>
+  </div>
+  <div class="row"><button class="go" id="go">Préparer mon set</button><span id="status" role="status"></span></div>
+</section>
+
+<section class="band hidden" id="res">
+  <h2 id="resTitle">Ton set</h2>
+  <p class="lead" id="vibe"></p>
+  <div class="stats" id="stats"></div>
+  <div class="fig" id="fig" aria-label="Courbe d’énergie du set"><svg id="curve"></svg></div>
+  <p class="hint">Barres = énergie de chaque morceau, pointillés = la courbe visée. <span class="est">≈</span> = valeur estimée : vérifie-la dans Rekordbox après analyse et corrige-la ici, puis « Recalculer ».</p>
+  <div class="scroll"><table class="stack" id="tbl"><thead><tr><th>#</th><th>Morceau</th><th>BPM</th><th>Tonalité</th><th>Énergie</th><th>Bouger</th></tr></thead><tbody></tbody></table></div>
+  <div class="row"><button id="reorder">Recalculer l’ordre</button><button id="partyBtn" class="go">Mode soirée</button></div>
+
+  <h2 style="margin-top:40px">Antisèche transitions</h2>
+  <p class="hint">Avant la soirée : pour chaque morceau, pose le <b>Hot Cue A</b> (pad 1) là où tu le lances, et le <b>Hot Cue B</b> (pad 2) là où tu lances le suivant. SYNC + Quantize activés.</p>
+  <div class="cards" id="cards"></div>
+
+  <div id="suggBox" class="hidden" style="margin-top:40px">
+    <h2>Pour remplir ton set</h2>
+    <p class="hint">Idées dans ton style proposées par Claude : écoute-les avant, et vérifie qu’elles existent bien sous ce nom.</p>
+    <ul class="sugg" id="sugg"></ul>
+  </div>
+
+  <h2 style="margin-top:40px">Exporter</h2>
+  <div class="row">
+    <button id="dlTxt">Télécharger l’antisèche</button>
+    <button id="cpTxt">Copier l’antisèche</button>
+    <button id="dlXml" class="hidden">Télécharger la playlist Rekordbox</button>
+  </div>
+  <p class="hint" id="xmlHelp">La playlist Rekordbox toute prête (avec repères) demande l’import XML : sans lui, l’appli ne sait pas où sont tes fichiers sur l’ordi.</p>
+  <p class="hint" id="exMsg" role="status"></p>
+</section>
+
+<div id="party" role="dialog" aria-modal="true" aria-label="Mode soirée">
+  <div class="row" style="margin-top:0;justify-content:space-between"><span id="pCount" class="tag"></span><button id="pClose">Fermer</button></div>
+  <div class="from" id="pNow" style="font-size:20px;margin-top:12px"></div>
+  <div class="big" id="pNext"></div>
+  <div><span class="tag" id="pTech"></span></div>
+  <ol id="pSteps"></ol>
+  <div class="nav"><button id="pPrev">← Précédente</button><button id="pNextBtn">Suivante →</button></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CAM={'C':'8B','Am':'8A','G':'9B','Em':'9A','D':'10B','Bm':'10A','A':'11B','F#m':'11A','Gbm':'11A','E':'12B','C#m':'12A','Dbm':'12A','B':'1B','Cb':'1B','G#m':'1A','Abm':'1A','F#':'2B','Gb':'2B','D#m':'2A','Ebm':'2A','Db':'3B','C#':'3B','Bbm':'3A','A#m':'3A','Ab':'4B','G#':'4B','Fm':'4A','Eb':'5B','D#':'5B','Cm':'5A','Bb':'6B','A#':'6B','Gm':'6A','F':'7B','Dm':'7A'};
+const toCam=k=>{if(!k)return null;k=String(k).trim();if(/^(1[0-2]|[1-9])[AB]$/i.test(k))return k.toUpperCase();k=k.replace(/maj(or)?$/i,'').replace(/\s?min(or)?$/i,'m');return CAM[k]||null};
+const keyOk=(a,b)=>{if(!a||!b)return null;const na=+a.slice(0,-1),nb=+b.slice(0,-1),la=a.slice(-1),lb=b.slice(-1);if(a===b)return true;if(la===lb&&((na%12)+1===nb||(nb%12)+1===na))return true;return na===nb};
+const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+
+let state={tracks:[],order:[],xml:null,vibe:'',sugg:[],fromXml:false};
+let sample=null,downloads=null;
+claude.use('sample').then(s=>{sample=s}).catch(()=>{});
+claude.use('downloads').then(d=>{downloads=d;if(!d){$('dlTxt').classList.add('hidden');$('dlXml').classList.add('hidden')}}).catch(()=>{});
+
+/* remember inputs */
+try{const m=JSON.parse(localStorage.getItem('setprep')||'null');if(m){$('list').value=m.list;$('party-desc').value=m.desc;$('dur').value=m.dur;$('shape').value=m.shape}}catch(e){}
+const remember=()=>{try{localStorage.setItem('setprep',JSON.stringify({list:$('list').value,desc:$('party-desc').value,dur:$('dur').value,shape:$('shape').value}))}catch(e){}};
+
+/* chips */
+const CHIPS=['Anniversaire','Soirée entre potes','Bar','Mariage','Ça doit taper fort','Afro / shatta','Remix tech house','Pas trop de rap'];
+$('chips').innerHTML=CHIPS.map(c=>`<button type="button">${esc(c)}</button>`).join('');
+$('chips').addEventListener('click',e=>{if(e.target.tagName!=='BUTTON')return;const t=$('party-desc');t.value=(t.value.trim()?t.value.trim()+'. ':'')+e.target.textContent;});
+
+/* tabs */
+const setTab=x=>{$('tabList').setAttribute('aria-pressed',!x);$('tabXml').setAttribute('aria-pressed',x);$('srcList').classList.toggle('hidden',x);$('srcXml').classList.toggle('hidden',!x)};
+$('tabList').onclick=()=>setTab(false);$('tabXml').onclick=()=>setTab(true);
+
+/* Rekordbox XML import */
+$('xmlFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const doc=new DOMParser().parseFromString(await f.text(),'text/xml');
+  if(!doc.querySelector('DJ_PLAYLISTS')){$('status').textContent='Ce fichier n’est pas un export Rekordbox.';return}
+  const byId={};
+  doc.querySelectorAll('COLLECTION > TRACK').forEach(t=>{const tp=t.querySelector('TEMPO');byId[t.getAttribute('TrackID')]={id:t.getAttribute('TrackID'),artist:t.getAttribute('Artist')||'',title:t.getAttribute('Name')||'',bpm:+t.getAttribute('AverageBpm')||null,key:toCam(t.getAttribute('Tonality')),dur:+t.getAttribute('TotalTime')||null,loc:t.getAttribute('Location'),grid:tp?+tp.getAttribute('Inizio'):0,sure:true}});
+  const pls=[...doc.querySelectorAll('NODE[Type="1"]')].map(n=>({name:n.getAttribute('Name'),ids:[...n.querySelectorAll('TRACK')].map(t=>t.getAttribute('Key'))})).filter(p=>p.ids.length);
+  state.xml={byId,pls};
+  $('plSel').innerHTML=pls.map((p,i)=>`<option value="${i}">${esc(p.name)} (${p.ids.length})</option>`).join('')||'<option value="">Aucune playlist trouvée</option>';
+  $('status').textContent=`${Object.keys(byId).length} morceaux lus, ${pls.length} playlists. Choisis la playlist à préparer.`;
+});
+
+/* parse pasted list locally */
+const parseList=txt=>txt.split('\n').map(l=>l.trim()).filter(l=>l&&!/^https?:/i.test(l)).map(l=>{
+  let bpm=null,key=null;
+  l=l.replace(/\b((1[0-2]|[1-9])[AB])\b/i,m=>{key=m.toUpperCase();return''}).replace(/\b(\d{2,3}(?:[.,]\d)?)\s*(bpm)?\s*$/i,(m,n)=>{const v=+n.replace(',','.');if(v>=60&&v<=200){bpm=v;return''}return m}).trim();
+  const p=l.split(/\s+[–—-]\s+/);
+  return {artist:p.length>1?p[0]:'',title:p.length>1?p.slice(1).join(' - '):l,bpm,key,sure:bpm!=null,keySure:key!=null,dur:null,energy:null};
+});
+
+/* ask Claude for the missing info */
+async function enrich(tracks){
+  if(!sample)return {vibe:'',sugg:[]};
+  const desc=$('party-desc').value,dur=$('dur').value;
+  const list=tracks.map((t,i)=>`${i}. ${t.artist} – ${t.title}${t.bpm?` | BPM ${t.bpm}`:''}${t.key?` | ${t.key}`:''}`).join('\n');
+  const have=tracks.length*3;
+  const prompt=`Tu aides une DJ débutante à préparer un set sur Rekordbox avec une DDJ-FLX6.
+Soirée : ${desc}
+Durée visée : ${dur} min (elle a environ ${have} min de musique).
+Morceaux :
+${list}
+
+Pour chaque morceau, donne :
+- bpm : le BPM le plus probable (nombre). Si un BPM est déjà donné, garde-le.
+- key : la tonalité en notation Camelot (ex "8A") si tu la connais raisonnablement, sinon null. Si déjà donnée, garde-la.
+- energy : énergie sur la piste de danse, entier de 1 (calme) à 10 (ça explose).
+- genre : 1 à 3 mots.
+- singalong : true si c'est un son que les gens chantent.
+Puis :
+- vibe : une phrase en français, ton complice, qui résume le set.
+- suggestions : si la durée visée dépasse la musique fournie, propose jusqu'à 12 morceaux RÉELS et connus dans le même style (remix, sons du moment qui font danser). N'invente rien : en cas de doute sur un titre, ne le mets pas. Pour chacun : artist, title, why (5-10 mots).
+Réponds uniquement en JSON : {"tracks":[{"i":0,"bpm":0,"key":null,"energy":0,"genre":"","singalong":false}],"vibe":"","suggestions":[{"artist":"","title":"","why":""}]}`;
+  let out;
+  try{out=await sample.json(prompt,{modelTier:'default'})}
+  catch(e){if(e&&e.code==='not_granted')throw new Error('Accès à Claude refusé : remplis BPM, tonalité et énergie toi-même dans le tableau.');
+    if(e&&e.text){try{out=JSON.parse(e.text.slice(e.text.indexOf('{'),e.text.lastIndexOf('}')+1))}catch(_){}}
+    if(!out)throw new Error(e&&e.code==='rate_limited'?'Claude est occupé, réessaie dans une minute.':'Claude n’a pas pu répondre. Réessaie.')}
+  for(const r of (out.tracks||[])){const t=tracks[r.i];if(!t)continue;
+    if(t.bpm==null&&+r.bpm){t.bpm=+r.bpm;t.sure=false}
+    if(!t.key&&r.key){t.key=toCam(r.key);t.keySure=false}
+    t.energy=Math.min(10,Math.max(1,Math.round(+r.energy||5)));t.genre=String(r.genre||'');t.sing=!!r.singalong}
+  return {vibe:String(out.vibe||''),sugg:(out.suggestions||[]).slice(0,12)};
+}
+
+/* ordering */
+const target=(i,n,shape)=>{const x=n<2?0:i/(n-1);if(shape==='tape')return 7.5+2*Math.sin(x*Math.PI);if(shape==='monte')return 4+6*x;return x<=.75?4+6*(x/.75):10-3*((x-.75)/.25)};
+const tempoGap=(a,b)=>{if(!a.bpm||!b.bpm)return 0;let r=b.bpm/a.bpm;if(r>1.8)r/=2;if(r<.55)r*=2;return Math.abs(r-1)*100};
+function order(){
+  const n=state.tracks.length,shape=$('shape').value,left=state.tracks.map((_,i)=>i),res=[];
+  for(let p=0;p<n;p++){
+    const tg=target(p,n,shape),prev=res.length?state.tracks[res[res.length-1]]:null;
+    let best=null,bc=1e9;
+    for(const i of left){const t=state.tracks[i];let c=1.5*Math.abs((t.energy||5)-tg);
+      if(prev){const g=tempoGap(prev,t);c+=g<=4?0:g<=8?.8:2.5;if(keyOk(prev.key,t.key)===false)c+=1.2}
+      if(shape==='pic'&&p===n-1&&t.sing)c-=2;
+      if(c<bc){bc=c;best=i}}
+    res.push(best);left.splice(left.indexOf(best),1)}
+  state.order=res;
+}
+
+/* transitions */
+const beat=t=>60/(t.bpm||125);
+function cues(t){if(!t.dur||!t.bpm)return null;const bar=4*beat(t),g=t.grid||0;const b=g+Math.max(0,Math.floor((t.dur-g-16*bar)/(8*bar)))*8*bar;return {a:g,b}}
+function trans(k){
+  const A=state.tracks[state.order[k]],B=state.tracks[state.order[k+1]];
+  const dA=k%2?2:1,dB=k%2?1:2,g=tempoGap(A,B),ko=keyOk(A.key,B.key),cA=cues(A);
+  const when=cA?`à ${mmss(cA.b)} (Hot Cue B)`:'à son Hot Cue B (≈ 1 min avant la fin)';
+  const nm=t=>`${t.title}`;
+  let tech,hard=false,steps;
+  if(g>8){tech='Echo out';hard=true;steps=[
+    `Charge « ${nm(B)} » sur le deck ${dB}. SYNC éteint sur ce deck : les tempos sont trop différents (${Math.round(A.bpm||0)} → ${Math.round(B.bpm||0)} BPM).`,
+    `Mets-le sur son Hot Cue A, idéalement le refrain ou le drop. Fader ${dB} en haut, crossfader au milieu.`,
+    `Quand « ${nm(A)} » arrive ${when}, attends la fin d’une phrase.`,
+    `BEAT FX : choisis ECHO, canal ${dA}, appuie sur ON.`,
+    `2 temps après, baisse d’un coup le fader ${dA}.`,
+    `Pendant que l’écho s’éteint : PLAY sur le deck ${dB}. C’est parti.`]}
+  else{const short=g>4||ko===false;tech=short?'Fondu court':'Fondu long';hard=short;steps=[
+    `Charge « ${nm(B)} » sur le deck ${dB}, appuie sur SYNC, va sur son Hot Cue A (pad 1).`,
+    `LOW du deck ${dB} tout à gauche, fader ${dB} en bas.`,
+    `Quand « ${nm(A)} » arrive ${when} : PLAY sur le deck ${dB} au début d’une mesure (compte 1-2-3-4).`,
+    `Monte le fader ${dB} doucement sur ${short?'8':'16'} temps.`,
+    `Au temps fort suivant : LOW du deck ${dA} à gauche et LOW du deck ${dB} au milieu (tu échanges les basses).`,
+    `Baisse le fader ${dA}. Fini.`];
+    if(ko===false)steps.splice(4,0,'Les tonalités ne vont pas bien ensemble : ne laisse pas les deux morceaux jouer longtemps en même temps.')}
+  return {A,B,dA,dB,tech,hard,steps};
+}
+
+/* render */
+function render(){
+  const T=state.order.map(i=>state.tracks[i]),n=T.length;
+  const secs=T.reduce((s,t)=>s+(t.dur?Math.max(60,t.dur-60):170),0),want=+$('dur').value*60;
+  const tr=n>1?[...Array(n-1)].map((_,k)=>trans(k)):[];
+  const easy=tr.filter(t=>!t.hard).length;
+  $('vibe').textContent=state.vibe;
+  $('stats').innerHTML=[[n,'morceaux'],['≈ '+Math.round(secs/60)+' min',`de set sur ${$('dur').value} visées`],[easy+' / '+tr.length,'transitions faciles'],[Math.max(0,Math.ceil((want-secs)/170)),'morceaux manquants']].map(([a,b])=>`<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('');
+  $('tbl').tBodies[0].innerHTML=T.map((t,p)=>`<tr><td>${p+1}</td><td><b>${esc(t.title)}</b><br><span class="from">${esc(t.artist)}${t.genre?' · '+esc(t.genre):''}</span></td>
+   <td class="num"><input type="number" data-i="${state.order[p]}" data-f="bpm" value="${t.bpm??''}" aria-label="BPM">${t.bpm!=null&&!t.sure?'<span class="est" title="estimé">≈</span>':''}</td>
+   <td class="num"><input type="text" data-i="${state.order[p]}" data-f="key" value="${esc(t.key??'')}" aria-label="Tonalité" style="width:4em">${t.key&&t.keySure===false?'<span class="est" title="estimé">≈</span>':''}</td>
+   <td><input type="number" min="1" max="10" data-i="${state.order[p]}" data-f="energy" value="${t.energy??''}" aria-label="Énergie" style="width:4em"></td>
+   <td class="mv"><button data-mv="${p}" data-d="-1" aria-label="Monter">↑</button> <button data-mv="${p}" data-d="1" aria-label="Descendre">↓</button></td></tr>`).join('');
+  $('cards').innerHTML=tr.map((t,k)=>`<div class="tcard" style="animation-delay:${k*40}ms"><span class="tag ${t.hard?'hard':''}">${k+1} · ${esc(t.tech)}</span>
+   <div class="from">Deck ${t.dA} : ${esc(t.A.title)}${cues(t.A)?' · Hot Cue B '+mmss(cues(t.A).b):''}</div><h3>→ Deck ${t.dB} : ${esc(t.B.title)}</h3><ol>${t.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></div>`).join('')||'<p>Ajoute au moins 2 morceaux.</p>';
+  $('suggBox').classList.toggle('hidden',!state.sugg.length);
+  $('sugg').innerHTML=state.sugg.map(s=>`<li><b>${esc(s.artist)} – ${esc(s.title)}</b> <span class="from">${esc(s.why)}</span></li>`).join('');
+  $('dlXml').classList.toggle('hidden',!state.fromXml||!downloads);$('xmlHelp').classList.toggle('hidden',state.fromXml);
+  state.tr=tr;draw();
+}
+const svg=$('curve');
+function draw(){
+  const T=state.order.map(i=>state.tracks[i]),n=T.length;if(!n)return;
+  const W=svg.clientWidth,H=svg.clientHeight,pl=34,pr=12,pt=16,pb=34,cw=(W-pl-pr)/n,y=e=>pt+(H-pt-pb)*(1-e/10),sh=$('shape').value;
+  let s=`<g fill="currentColor" font-size="12">`;
+  for(const e of [0,5,10])s+=`<text x="4" y="${y(e)+4}" opacity=".6">${e}</text><line x1="${pl}" x2="${W-pr}" y1="${y(e)}" y2="${y(e)}" stroke="currentColor" opacity=".15"/>`;
+  T.forEach((t,i)=>{const x=pl+i*cw+cw*.15,w=cw*.7,e=t.energy||5;s+=`<rect x="${x}" y="${y(e)}" width="${w}" height="${y(0)-y(e)}" rx="6" fill="var(--acc)" opacity="${.55+e/25}"/>`;
+    s+=`<text x="${x+w/2}" y="${H-12}" text-anchor="middle" font-weight="600">${cw>70?esc((t.title||'').slice(0,Math.floor(cw/8))):i+1}</text>`});
+  s+=`<polyline fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="6 6" points="${T.map((_,i)=>`${pl+i*cw+cw/2},${y(target(i,n,sh))}`).join(' ')}"/></g>`;
+  svg.innerHTML=s;svg.style.color='var(--ink)';
+}
+const ro=new ResizeObserver(draw);ro.observe($('fig'));
+
+/* main button */
+$('go').addEventListener('click',async()=>{
+  remember();$('status').textContent='';
+  let tracks;
+  if($('tabXml').getAttribute('aria-pressed')==='true'){
+    if(!state.xml||$('plSel').value===''){$('status').textContent='Choisis un fichier XML et une playlist.';return}
+    tracks=state.xml.pls[+$('plSel').value].ids.map(id=>({...state.xml.byId[id]})).filter(t=>t.title).slice(0,120);state.fromXml=true;
+    tracks.forEach(t=>t.keySure=true);
+  }else{tracks=parseList($('list').value);state.fromXml=false}
+  if(tracks.length<2){$('status').textContent='Il faut au moins 2 morceaux.';return}
+  $('go').disabled=true;$('status').textContent=sample?'Claude écoute ta liste…':'Claude n’est pas dispo ici : complète BPM, tonalité et énergie dans le tableau.';
+  try{const r=await enrich(tracks);state.vibe=r.vibe;state.sugg=r.sugg;$('status').textContent='Set prêt ↓'}
+  catch(e){$('status').textContent=e.message;state.vibe='';state.sugg=[]}
+  finally{$('go').disabled=false}
+  state.tracks=tracks;order();$('res').classList.remove('hidden');render();$('res').scrollIntoView({behavior:'smooth'});
+});
+
+/* table edits */
+$('tbl').addEventListener('change',e=>{const el=e.target,i=el.dataset.i;if(i==null)return;const t=state.tracks[+i],f=el.dataset.f;
+  if(f==='key'){t.key=toCam(el.value);t.keySure=true}else if(f==='bpm'){t.bpm=+el.value||null;t.sure=true}else t.energy=Math.min(10,Math.max(1,+el.value||5));render()});
+$('tbl').addEventListener('click',e=>{const b=e.target.closest('[data-mv]');if(!b)return;const p=+b.dataset.mv,q=p+ +b.dataset.d;if(q<0||q>=state.order.length)return;[state.order[p],state.order[q]]=[state.order[q],state.order[p]];render()});
+$('reorder').onclick=()=>{order();render()};
+
+/* party mode */
+let pi=0;
+function pShow(){const tr=state.tr||[];if(!tr.length)return;pi=Math.max(0,Math.min(pi,tr.length-1));const t=tr[pi];
+  $('pCount').textContent=`Transition ${pi+1} / ${tr.length}`;$('pNow').textContent=`En cours, deck ${t.dA} : ${t.A.artist} – ${t.A.title}`;
+  $('pNext').textContent=`→ Deck ${t.dB} : ${t.B.title}`;$('pTech').textContent=t.tech;$('pTech').className='tag'+(t.hard?' hard':'');
+  $('pSteps').innerHTML=t.steps.map(s=>`<li>${esc(s)}</li>`).join('')}
+$('partyBtn').onclick=()=>{pi=0;pShow();$('party').classList.add('on');$('pNextBtn').focus()};
+$('pClose').onclick=()=>$('party').classList.remove('on');
+$('pPrev').onclick=()=>{pi--;pShow()};$('pNextBtn').onclick=()=>{pi++;pShow()};
+document.addEventListener('keydown',e=>{if(!$('party').classList.contains('on'))return;if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();pi++;pShow()}if(e.key==='ArrowLeft'){pi--;pShow()}if(e.key==='Escape')$('party').classList.remove('on')});
+
+/* exports */
+function sheet(){const T=state.order.map(i=>state.tracks[i]);
+  return `MON SET (${$('dur').value} min)\n\n`+T.map((t,i)=>`${i+1}. ${t.artist} – ${t.title}  [${t.bpm?Math.round(t.bpm)+' BPM':'? BPM'} · ${t.key||'?'}]`).join('\n')+
+  '\n\nTRANSITIONS\n'+(state.tr||[]).map((t,k)=>`\n${k+1}. ${t.A.title} → ${t.B.title} (${t.tech})\n`+t.steps.map((s,j)=>`   ${j+1}) ${s}`).join('\n')).join('\n')}
+const msg=m=>{$('exMsg').textContent=m};
+$('cpTxt').onclick=async()=>{try{await navigator.clipboard.writeText(sheet());msg('Antisèche copiée.')}catch(e){msg('Copie refusée par le navigateur.')}};
+$('dlTxt').onclick=async()=>{if(!downloads)return;try{await downloads.save({filename:'antiseche-set.txt',data:sheet()});msg('Antisèche téléchargée.')}catch(e){msg(e.code==='declined'?'Téléchargement annulé.':'Téléchargement impossible ici, utilise Copier.')}};
+const xa=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+function buildXml(){const T=state.order.map(i=>state.tracks[i]),name='Set '+new Date().toLocaleDateString('fr-FR');
+  const tr=T.map(t=>{const c=cues(t),pm=c?[[c.a,0,'Départ'],[c.b,1,'Lancer suivant'],[c.a,-1,'Départ'],[c.b,-1,'Lancer suivant']].map(([s,n,l])=>`<POSITION_MARK Name="${xa(l)}" Type="0" Start="${s.toFixed(3)}" Num="${n}"/>`).join(''):'';
+    return `<TRACK TrackID="${xa(t.id)}" Name="${xa(t.title)}" Artist="${xa(t.artist)}" TotalTime="${t.dur||0}" AverageBpm="${(t.bpm||0).toFixed(2)}" Tonality="${xa(t.key||'')}" Location="${xa(t.loc)}"><TEMPO Inizio="${(t.grid||0).toFixed(3)}" Bpm="${(t.bpm||0).toFixed(2)}" Metro="4/4" Battito="1"/>${pm}</TRACK>`}).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<DJ_PLAYLISTS Version="1.0.0"><PRODUCT Name="rekordbox" Version="6.0.0" Company="AlphaTheta"/>\n<COLLECTION Entries="${T.length}">\n${tr}\n</COLLECTION><PLAYLISTS><NODE Type="0" Name="ROOT" Count="1"><NODE Name="${xa(name)}" Type="1" KeyType="0" Entries="${T.length}">${T.map(t=>`<TRACK Key="${xa(t.id)}"/>`).join('')}</NODE></NODE></PLAYLISTS></DJ_PLAYLISTS>`}
+$('dlXml').onclick=async()=>{if(!downloads)return;try{await downloads.save({filename:'set-rekordbox.xml.txt',data:buildXml()});msg('Playlist téléchargée. Renomme-la en « set-rekordbox.xml » puis dans Rekordbox : Préférences → Avancé → rekordbox xml → choisis ce fichier ; elle apparaît dans « rekordbox xml » à gauche, glisse-la dans tes playlists.')}catch(e){msg(e.code==='declined'?'Téléchargement annulé.':'Téléchargement impossible ici.')}};
+}
+</script>
+</body>
+</html>
