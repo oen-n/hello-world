@@ -136,3 +136,42 @@ Un joueur crée la partie (son navigateur sert de serveur, il garde la page ouve
 | `mairie/ia.js` | L'IA du jeu (Claude via le SDK officiel `mairie/vendor/anthropic-sdk.js`, ou IA simple sans clé) |
 | `mairie/net.js` | Réseau (hôte / joueurs) |
 | `mairie/app.js`, `index.html`, `style.css` | Interface et carte |
+
+## 🌍 Le Monde (dossier `mairie/monde/`)
+
+Une **seule grande partie permanente** pour tous les joueurs : `https://oen-n.github.io/hello-world/mairie/monde/`
+
+- chacun choisit son camp (🌹 gauche / 🔵 droite) et **s'installe dans une des 84 grandes villes** de France ;
+- **élections par les joueurs** : un **président** par camp (élu par les membres du camp) et un **maire** par ville (élu par les habitants). On peut se présenter avec un programme et changer son vote à tout moment : l'élu, c'est celui qui a le plus de voix ;
+- le **maire** valide les demandes de **boutique** (boulangerie, kebab, bar, coiffeur, asso…) et choisit le slogan de la ville ; le **président** publie des annonces et fixe une **ville objectif** pour son camp ;
+- on peut aussi **juste habiter** une ville ; place du marché (chat de la ville) et QG secret du camp ;
+- la **carte de France** montre en direct qui gouverne quoi (couleur du camp, 👑 quand il y a un maire, taille selon le nombre d'habitants) et la jauge Gauche / Droite (1 point par joueur, 10 par ville gouvernée, 2 par boutique) ;
+- **saison** : tout repart à zéro à la présidentielle (second tour le 2 mai 2027) ;
+- **⭐ boutique en argent réel** (bonus visuels uniquement, jamais d'avantage pour gagner) : badge soutien, pseudo doré, statue sur la carte, don libre. Paiement par liens Stripe ; l'organisateur active le bonus dans l'onglet 🛠️ Admin.
+
+| Fichier | Rôle |
+|---|---|
+| `mairie/monde/monde.js` | Le jeu (élections, boutiques, carte, chats, boutique de bonus, admin) |
+| `mairie/monde/stockage.js` | Données partagées : Firebase, ou démo locale sans configuration |
+| `mairie/monde/config.js` | Réglages : configuration Firebase, admins, liens Stripe |
+| `mairie/monde/database.rules.json` | Règles de sécurité à coller dans Firebase |
+| `mairie/vendor/firebase.js` | SDK Firebase (app, auth, database) regroupé |
+
+### Mettre le Monde en ligne (une seule fois)
+
+Sans réglage, le Monde tourne en **mode démo** (sur un seul appareil). Pour que tout le monde joue ensemble :
+
+1. Sur https://console.firebase.google.com : « Créer un projet » (Google Analytics pas nécessaire).
+2. **Build → Authentication → Commencer → Anonyme → Activer.**
+3. **Build → Realtime Database → Créer une base** (région Europe), en mode verrouillé.
+4. Onglet **Règles** : colle le contenu de `mairie/monde/database.rules.json` et publie.
+5. **Paramètres du projet → Vos applications → Web (`</>`)** : copie l'objet `firebaseConfig` dans `mairie/monde/config.js` (à la place de `firebase: null`). Ces valeurs ne sont pas secrètes.
+6. Ouvre le Monde, installe-toi, va dans ⭐ Boutique et copie ton identifiant : mets-le dans `admins` de `config.js` et à la place de `TON_IDENTIFIANT_ADMIN` dans les règles (republie-les).
+
+### Brancher les paiements (facultatif)
+
+Il faut un compte Stripe à ton nom (majeur, avec un statut pour déclarer les revenus, ex. micro-entreprise) :
+
+1. Stripe → **Liens de paiement** : un lien par article (badge 2 €, pseudo doré 5 €, statue 10 €, don à montant libre).
+2. Colle les liens dans `stripe` de `mairie/monde/config.js`. Le jeu ajoute automatiquement l'identifiant du joueur (`client_reference_id`).
+3. À chaque paiement, retrouve le joueur dans l'onglet 🛠️ Admin (par pseudo ou identifiant) et active son bonus.
