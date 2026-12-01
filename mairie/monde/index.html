@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Le Monde – Monsieur le Maire : Gauche contre Droite</title>
+<meta name="description" content="La grande partie permanente : élis ton président et ton maire, installe-toi dans une ville de France, ouvre ta boutique et fais gagner ton camp.">
+<meta name="theme-color" content="#002395">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌍</text></svg>">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="monde.css">
+</head>
+<body>
+
+<!-- ======== ACCUEIL ======== -->
+<section id="m-accueil" class="ecran">
+  <div class="drapeau"><span></span><span></span><span></span></div>
+  <h1>🌍 Le Monde</h1>
+  <p class="sous-titre">🌹 Gauche contre Droite 🔵 — tous ensemble, toute l’année</p>
+  <p class="pitch">Une seule grande partie pour tout le monde. Choisis ton camp, installe-toi dans une ville de France.
+    Vote pour ton <b>président</b> et ton <b>maire</b> (ou présente-toi&nbsp;!), ouvre ta <b>boutique</b>, ou habite juste là.
+    Sur la carte, on voit quel camp prend le dessus.</p>
+  <p id="m-saison" class="saison"></p>
+  <p id="m-demo" class="demo" hidden>🧪 <b>Mode démo</b> : le serveur en ligne n’est pas encore branché, ce Monde n’existe que sur cet appareil.</p>
+
+  <div class="carte-form">
+    <label>Ton pseudo
+      <input id="m-pseudo" maxlength="20" placeholder="Ex. : Jean-Michel" autocomplete="nickname">
+    </label>
+    <div class="champ">
+      <span class="etiquette">Ton camp</span>
+      <div class="camps">
+        <button type="button" data-camp="gauche"><b>🌹 Gauche</b><small id="m-nb-gauche"></small></button>
+        <button type="button" data-camp="droite"><b>🔵 Droite</b><small id="m-nb-droite"></small></button>
+      </div>
+    </div>
+    <div class="champ">
+      <span class="etiquette">Ta ville <small class="inline">Touche la carte ou choisis dans la liste</small></span>
+      <svg id="m-mini" class="mini-monde" viewBox="0 0 1020 990"></svg>
+      <select id="m-ville"></select>
+    </div>
+    <button id="m-entrer" class="gros">🏠 M’installer</button>
+    <p id="m-msg" class="erreur"></p>
+    <p class="petit"><a href="../">← Retour aux parties entre potes</a></p>
+  </div>
+</section>
+
+<!-- ======== MONDE ======== -->
+<section id="jeu" class="ecran" hidden>
+  <header id="barre">
+    <div class="ma-ville"><b id="m-h-pseudo">—</b><small id="m-h-role"></small></div>
+    <div class="stats"><span title="Présidentielle">⏱️ <b id="m-h-temps">—</b></span><span title="Joueurs dans le Monde">👥 <b id="m-h-nb">0</b></span></div>
+    <button id="m-partager" class="code">Inviter 📤</button>
+  </header>
+  <div id="m-jauge"></div>
+  <div id="m-annonce" hidden></div>
+  <main>
+    <div id="carte-zone"><svg id="m-carte" viewBox="0 0 1020 990" aria-label="Carte de France du Monde"></svg></div>
+    <div id="panneau">
+      <nav class="onglets">
+        <button data-onglet="ville" class="actif">🏙️ Ma ville</button>
+        <button data-onglet="parti">🎗️ Mon camp</button>
+        <button data-onglet="france">🗺️ France</button>
+        <button data-onglet="boutique">⭐ Boutique</button>
+        <button data-onglet="admin" id="m-tab-admin" hidden>🛠️ Admin</button>
+      </nav>
+      <div id="o-ville" class="onglet"></div>
+      <div id="o-parti" class="onglet" hidden></div>
+      <div id="o-france" class="onglet" hidden></div>
+      <div id="o-boutique" class="onglet" hidden></div>
+      <div id="o-admin" class="onglet" hidden></div>
+    </div>
+  </main>
+  <div id="toasts"></div>
+</section>
+
+<script src="config.js"></script>
+<script src="../vendor/firebase.js"></script>
+<script src="../engine.js"></script>
+<script src="stockage.js"></script>
+<script src="monde.js"></script>
+</body>
+</html>

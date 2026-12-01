@@ -41,9 +41,10 @@
   const villes = new Map();     // joueurId -> { maisons, citoyens, forces }
   const manifs = new Map();     // joueurId -> manif en cours
   const effets = [];            // explosions, feux…
+  const garnisons = new Map();  // commune -> troupes en campagne qui tractent sur la place
   let dernierId = null, dernierT = performance.now();
 
-  function rayon(j) { return 26 + Math.sqrt(j.pop) / 4; }
+  function rayon(j) { return 18 + Math.sqrt(j.pop) / 5; }
 
   function init(svgEl, canvasEl, projection) {
     svg = svgEl; canvas = canvasEl; ctx = canvas.getContext('2d'); proj = projection;
@@ -84,7 +85,7 @@
 
       // Forces de l'ordre et armée
       const m = manifs.get(id);
-      const attaque = etat.convois.find(c => c.vers === id && !c.retour);
+      const attaque = etat.convois.find(c => c.vers === id && !c.retour && !c.renfort);
       let menace = null;
       if (m && m.phase !== 'fuite') menace = m.angle;
       else if (attaque) { const a = etat.joueurs[attaque.de]; const [ax, ay] = proj(a.ville.lon, a.ville.lat); menace = Math.atan2(ay - cy, ax - cx); }
@@ -145,6 +146,12 @@
     if (dernierId === null) { dernierId = maxId; return; }
     for (const l of etat.journal) {
       if (l.id <= dernierId || l.pour) continue;
+      const bat = /^(⚔️|🛡️) Bataille de (.+?) :/.exec(l.txt) || /^🚩 (.+?) passe /.exec(l.txt);
+      const com = bat && window.Moteur.communeDe(etat, bat[2] || bat[1]);
+      if (com) {
+        const [cx, cy] = proj(com.lon, com.lat), fete = l.txt.startsWith('🚩');
+        for (let i = 0; i < (fete ? 6 : 10); i++) effets.push({ x: cx + rnd(-22, 22), y: cy + rnd(-14, 14), e: fete ? pick(['🎉', '✨', '🎊']) : pick(['💥', '💥', '💨', '⭐']), t: -i * 0.18, dur: 1.3, taille: fete ? 10 : 12 });
+      }
       for (const id of etat.ordre) {
         const j = etat.joueurs[id], v = villes.get(id), m = manifs.get(id);
         if (!v) continue;
@@ -355,9 +362,44 @@
       for (const b of mf.membres) aDessiner.push([b.y, () => { ctx.globalAlpha = alpha; bonhomme(b, b.x, b.y, b.tenue); ctx.globalAlpha = 1; }]);
     }
 
+    // Troupes en campagne dans les communes du front : elles tractent, agitent drapeaux et pancartes
+    const vues = new Set();
+    for (const com of etat.communes || []) {
+      if (!com.garnison.length) continue;
+      vues.add(com.nom);
+      const [cx, cy] = proj(com.lon, com.lat);
+      let liste = garnisons.get(com.nom);
+      if (!liste) { liste = []; garnisons.set(com.nom, liste); }
+      const voulus = [];
+      for (const g of com.garnison) {
+        const jg = etat.joueurs[g.de]; if (!jg) continue;
+        for (const u of Object.keys(g.unites)) for (let i = 0; i < Math.min(g.unites[u] || 0, 6); i++) voulus.push([u, jg]);
+      }
+      voulus.length = Math.min(voulus.length, 18);
+      liste.length = Math.min(liste.length, voulus.length);
+      voulus.forEach(([u, jg], i) => {
+        const T = tenueDe(jg.camp, u) || {};
+        if (!liste[i] || liste[i].type !== u || liste[i].camp !== jg.camp) {
+          const [x, y] = pointDans(cx, cy, 16);
+          const gauche = jg.camp === 'gauche';
+          liste[i] = { x, y, tx: x, ty: y, v: (T.vitesse || 12) * 0.6, phase: rnd(0, 6), attente: rnd(0, 2), peau: pick(PEAUX), type: u, camp: jg.camp, orbite: rnd(0, 6),
+            drapeau: i % 4 === 0, couleurDrapeau: gauche ? '#d62828' : '#1d4ed8', pancarte: i % 4 === 2 ? pick(gauche ? PANCARTES_GAUCHE : PANCARTES_DROITE) : null };
+        }
+      });
+      for (const f of liste) {
+        if (f.type === 'rafale') { f.orbite += dt * 0.8; const x = cx + Math.cos(f.orbite) * 28, y = cy - 12 + Math.sin(f.orbite) * 14; aDessiner.push([9999, () => f.camp === 'gauche' ? ballon(x, y, f.orbite) : avion(x, y, f.orbite + Math.PI / 2)]); continue; }
+        marcher(f, dt, 18, cx, cy);
+        aDessiner.push([f.y, () => dessinerPerso(f, f.x, f.y, f.tx >= f.x ? 1 : -1)]);
+      }
+    }
+    for (const nom of [...garnisons.keys()]) if (!vues.has(nom)) garnisons.delete(nom);
+
     // Colonnes de troupes en marche
     for (const c of etat.convois) {
-      const a = villes.get(c.de), b = villes.get(c.vers); if (!a || !b) continue;
+      const a = villes.get(c.de);
+      let b = villes.get(c.vers);
+      if (c.commune) { const com = window.Moteur.communeDe(etat, c.commune); if (com) { const [x, y] = proj(com.lon, com.lat); b = { cx: x, cy: y }; } }
+      if (!a || !b) continue;
       let [x1, y1, x2, y2] = [a.cx, a.cy, b.cx, b.cy];
       if (c.retour) [x1, y1, x2, y2] = [x2, y2, x1, y1];
       const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L;

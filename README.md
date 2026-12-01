@@ -96,18 +96,31 @@ Nouvelle appli : ajouter une ligne dans `APPLIS` (`reseaux.js`).
 
 ---
 
-# 🏛️ Monsieur le Maire – La guerre des communes (dossier `mairie/`)
+# 🏛️ Monsieur le Maire – Gauche contre Droite (dossier `mairie/`)
 
 Jeu entre potes, en ligne : `https://oen-n.github.io/hello-world/mairie/`
 
-- Chacun crée sa ville dans les Pays de la Loire : son nom, **sa photo** (affichée sur la carte, en affiche géante sur la mairie et dans le classement), l'endroit sur la carte (ou une vraie commune), sa couleur, son emblème ;
+**Le principe : deux équipes, la gauche 🌹 et la droite 🔵, se battent pour la France.** À la fin du mandat, le camp qui tient le plus de territoire gagne.
+
+- **🗳️ Saisons** : par défaut une partie dure jusqu'à la prochaine présidentielle (second tour le 2 mai 2027, à 20 h). Ce soir-là la saison se termine, le camp vainqueur est annoncé et tout repart à zéro (les sauvegardes de l'ancienne saison sont effacées). La partie vit chez l'hôte : elle avance quand sa page est ouverte et reprend avec « Reprendre ma partie » ;
+- **🚩 Le front** : 84 villes de France (Paris, Marseille, Lyon, Lille, Bordeaux, Ajaccio…) sont à conquérir. On y envoie des troupes en campagne (onglet ⚔️ Front ou en touchant la commune sur la carte) : tant qu'elles y restent (30 s), la commune penche vers leur camp, jusqu'à basculer. Si l'autre camp tient déjà la place : **bataille** ;
+- une **jauge Gauche / Droite** en haut de l'écran montre qui gagne en direct (communes + 2 par ville de joueur + 3 par trophée) ;
+- **🔥 points chauds** réguliers (élection anticipée, grand débat, finale de foot…) : le camp qui tient la commune au bout de 90 s gagne un trophée et 400 € pour chacun de ses maires ;
+- chaque commune tenue donne **+3 % d'impôts à tous les maires du camp** : on joue vraiment en équipe ;
+- **chat « Mon camp »** pour s'organiser, écran de mission au début, écran de victoire du camp à la fin (avec le meilleur maire) et bouton pour partager le résultat ;
+- les robots complètent les équipes (ils rejoignent le camp le moins nombreux) et font campagne eux aussi.
+
+Et autour :
+
+- Chacun crée sa ville n'importe où en France : son nom, **sa photo** (affichée sur la carte, en affiche géante sur la mairie et dans le classement), l'endroit sur la carte (ou une vraie commune), sa couleur, son emblème ;
 - chacun choisit son camp : **gauche** (militants, syndicats, étudiants, black bloc, camion sono, montgolfière) ou **droite** (police, CRS, gendarmes, armée, blindés, Rafale) ;
 - chaque camp se fait attaquer par celui d'en face (gauchos d'un côté ; préfet, identitaires, promoteurs de l'autre), et attaquer le camp adverse donne +20 % ;
 - **vue « Ma ville »** en 3D isométrique style pixel : on démarre avec une mairie, un commissariat et deux routes, puis on construit soi-même routes, logements, parcs, caserne… case par case, avec habitants, voitures et forces de l'ordre qui circulent, et les manifs / attaques qui débarquent dans la ville ;
-- la carte de la région est remplie de petits bonhommes animés : habitants, policiers, CRS, soldats, blindés, manifestants avec pancartes, colonnes de troupes en marche (zoom avec la molette ou ＋／－) ;
+- la carte de France est remplie de petits bonhommes animés : habitants, policiers, CRS, soldats, blindés, manifestants avec pancartes, colonnes de troupes en marche (zoom avec la molette ou ＋／－) ;
 - après 3 minutes de trêve, on peut envoyer ses troupes piller les villes des autres ;
-- **🤖 l'IA du jeu** : dans l'onglet « IA & Infos » (ou « @ia … » dans le chat), chacun demande ce qu'il veut — un hôpital, des pompiers, une manif de licornes, une canicule… — et ça s'ajoute au jeu pour tout le monde (bâtiment à construire, troupe à recruter, événement, nouvelle manif). Les chiffres sont bornés par le moteur pour garder la partie équilibrée ;
-- le meilleur score à la fin du mandat gagne.
+- **🤖 l'IA du jeu** : dans l'onglet « 🤖 Infos » (ou « @ia … » dans le chat), chacun demande ce qu'il veut — un hôpital, des pompiers, une manif de licornes, une canicule… — et ça s'ajoute au jeu pour tout le monde (bâtiment à construire, troupe à recruter, événement, nouvelle manif). Les chiffres sont bornés par le moteur pour garder la partie équilibrée ;
+- **🤝 alliances** entre villes du même camp (onglet Alliés, 4 villes max) : pas d'attaque entre alliés, renforts automatiques (20 % de la défense de chaque allié) quand l'un d'eux se fait attaquer ou manifester dessus, dons d'argent, chat secret, nom d'alliance et score d'alliance ;
+- le camp avec le plus de territoire gagne, et le meilleur maire est désigné.
 
 ### Brancher Claude (facultatif)
 
@@ -117,9 +130,48 @@ Un joueur crée la partie (son navigateur sert de serveur, il garde la page ouve
 
 | Fichier | Rôle |
 |---|---|
-| `mairie/engine.js` | Règles du jeu (économie, manifs, combats, robots) |
+| `mairie/engine.js` | Règles du jeu (économie, manifs, combats, front et points chauds, robots) |
 | `mairie/ville.js` | Vue « Ma ville » isométrique (construction, habitants, voitures, manifs) |
 | `mairie/anim.js` | Petits bonhommes sur la carte de la région |
 | `mairie/ia.js` | L'IA du jeu (Claude via le SDK officiel `mairie/vendor/anthropic-sdk.js`, ou IA simple sans clé) |
 | `mairie/net.js` | Réseau (hôte / joueurs) |
 | `mairie/app.js`, `index.html`, `style.css` | Interface et carte |
+
+## 🌍 Le Monde (dossier `mairie/monde/`)
+
+Une **seule grande partie permanente** pour tous les joueurs : `https://oen-n.github.io/hello-world/mairie/monde/`
+
+- chacun choisit son camp (🌹 gauche / 🔵 droite) et **s'installe dans une des 84 grandes villes** de France ;
+- **élections par les joueurs** : un **président** par camp (élu par les membres du camp) et un **maire** par ville (élu par les habitants). On peut se présenter avec un programme et changer son vote à tout moment : l'élu, c'est celui qui a le plus de voix ;
+- le **maire** valide les demandes de **boutique** (boulangerie, kebab, bar, coiffeur, asso…) et choisit le slogan de la ville ; le **président** publie des annonces et fixe une **ville objectif** pour son camp ;
+- on peut aussi **juste habiter** une ville ; place du marché (chat de la ville) et QG secret du camp ;
+- la **carte de France** montre en direct qui gouverne quoi (couleur du camp, 👑 quand il y a un maire, taille selon le nombre d'habitants) et la jauge Gauche / Droite (1 point par joueur, 10 par ville gouvernée, 2 par boutique) ;
+- **saison** : tout repart à zéro à la présidentielle (second tour le 2 mai 2027) ;
+- **⭐ boutique en argent réel** (bonus visuels uniquement, jamais d'avantage pour gagner) : badge soutien, pseudo doré, statue sur la carte, don libre. Paiement par liens Stripe ; l'organisateur active le bonus dans l'onglet 🛠️ Admin.
+
+| Fichier | Rôle |
+|---|---|
+| `mairie/monde/monde.js` | Le jeu (élections, boutiques, carte, chats, boutique de bonus, admin) |
+| `mairie/monde/stockage.js` | Données partagées : Firebase, ou démo locale sans configuration |
+| `mairie/monde/config.js` | Réglages : configuration Firebase, admins, liens Stripe |
+| `mairie/monde/database.rules.json` | Règles de sécurité à coller dans Firebase |
+| `mairie/vendor/firebase.js` | SDK Firebase (app, auth, database) regroupé |
+
+### Mettre le Monde en ligne (une seule fois)
+
+Sans réglage, le Monde tourne en **mode démo** (sur un seul appareil). Pour que tout le monde joue ensemble :
+
+1. Sur https://console.firebase.google.com : « Créer un projet » (Google Analytics pas nécessaire).
+2. **Build → Authentication → Commencer → Anonyme → Activer.**
+3. **Build → Realtime Database → Créer une base** (région Europe), en mode verrouillé.
+4. Onglet **Règles** : colle le contenu de `mairie/monde/database.rules.json` et publie.
+5. **Paramètres du projet → Vos applications → Web (`</>`)** : copie l'objet `firebaseConfig` dans `mairie/monde/config.js` (à la place de `firebase: null`). Ces valeurs ne sont pas secrètes.
+6. Ouvre le Monde, installe-toi, va dans ⭐ Boutique et copie ton identifiant : mets-le dans `admins` de `config.js` et à la place de `TON_IDENTIFIANT_ADMIN` dans les règles (republie-les).
+
+### Brancher les paiements (facultatif)
+
+Il faut un compte Stripe à ton nom (majeur, avec un statut pour déclarer les revenus, ex. micro-entreprise) :
+
+1. Stripe → **Liens de paiement** : un lien par article (badge 2 €, pseudo doré 5 €, statue 10 €, don à montant libre).
+2. Colle les liens dans `stripe` de `mairie/monde/config.js`. Le jeu ajoute automatiquement l'identifiant du joueur (`client_reference_id`).
+3. À chaque paiement, retrouve le joueur dans l'onglet 🛠️ Admin (par pseudo ou identifiant) et active son bonus.
