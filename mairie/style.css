@@ -226,3 +226,45 @@ main { flex: 1; display: flex; min-height: 0; }
 #o-allies form.choix input { margin: 0; flex: 2; }
 #o-allies form.choix { margin: 8px 0; }
 #o-allies > button.secondaire { margin-top: 6px; }
+
+/* ===== Le front Gauche / Droite ===== */
+#front { all: unset; box-sizing: border-box; position: relative; display: flex; flex-wrap: wrap; width: 100%; cursor: pointer; background: #111; color: #fff; font-size: .85rem; }
+#front .fg, #front .fd { display: flex; align-items: center; gap: 8px; padding: 5px 10px; min-width: 70px; transition: width .6s ease; white-space: nowrap; overflow: hidden; }
+#front .fg { background: linear-gradient(90deg, #9f1239, #e11d48); }
+#front .fd { background: linear-gradient(90deg, #1d4ed8, #1e3a8a); justify-content: flex-end; }
+#front b { font-size: 1.05rem; }
+#front small { color: #fff; opacity: .9; }
+#front .pc { flex-basis: 100%; font-style: normal; text-align: center; padding: 4px 8px; background: #ff7a00; color: #fff; font-weight: 600; animation: clignote 1s ease-in-out infinite alternate; }
+#front .pc u { text-decoration: none; background: #fff; color: #c2410c; border-radius: 8px; padding: 1px 8px; margin-left: 6px; }
+#front .moi-camp { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); font-style: normal; font-size: .72rem; background: #000a; border-radius: 8px; padding: 1px 7px; pointer-events: none; }
+.commune-front { cursor: pointer; }
+.commune-front .jauge { fill: none; stroke-width: 3; }
+.commune-front .drapeau-c { text-anchor: middle; pointer-events: none; }
+.commune-front .nom-c { text-anchor: middle; font-weight: 700; fill: #333; paint-order: stroke; stroke: #fffc; stroke-width: 3px; pointer-events: none; }
+.commune-front .gar-c { text-anchor: middle; font-weight: 800; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.commune-front .gar-c.gauche { fill: #be123c; } .commune-front .gar-c.droite { fill: #1d4ed8; }
+.commune-front .viseur { fill: none; stroke: #111; stroke-width: 3; stroke-dasharray: 6 5; animation: tourne 4s linear infinite; transform-box: fill-box; transform-origin: center; }
+.commune-front .anneau-chaud { fill: #ff7a0033; stroke: #ff7a00; stroke-width: 4; animation: pulse 1.1s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+@keyframes pulse { from { transform: scale(.85); opacity: .6; } to { transform: scale(1.12); opacity: 1; } }
+.cibles.communes { max-height: 260px; overflow: auto; padding-right: 2px; }
+.cibles button.tenue-gauche { background: #ffe4e8; }
+.cibles button.tenue-droite { background: #e0e8ff; }
+.cibles button.chaud { border-color: #ff7a00; background: #fff1e0; }
+.mini-jauge { display: block; height: 6px; border-radius: 3px; margin-top: 4px; background: linear-gradient(90deg, #e11d48 0 var(--p), #1d4ed8 var(--p) 100%); }
+button.bleu-camp.gauche { background: #e11d48; }
+button.bleu-camp.droite { background: #1d4ed8; }
+.toast.front { background: #7c2d12; }
+#chat-canal { flex: 0 0 auto; width: auto; }
+.chat.camp-gauche { background: #fff1f2; }
+.chat.camp-droite { background: #eef2ff; }
+#tuto { position: fixed; inset: 0; background: #000a; display: flex; align-items: center; justify-content: center; z-index: 55; padding: 16px; }
+#tuto .boite { background: #fff; border-radius: 18px; padding: 22px; max-width: 440px; width: 100%; }
+#tuto h2 { margin-top: 0; text-align: center; }
+#tuto .etapes { line-height: 1.55; padding-left: 20px; }
+#tuto .etapes li { margin-bottom: 6px; }
+.fin-camp { margin: -22px -22px 14px; padding: 20px 16px 12px; border-radius: 18px 18px 0 0; color: #fff; }
+.fin-camp.gauche { background: linear-gradient(135deg, #9f1239, #e11d48); }
+.fin-camp.droite { background: linear-gradient(135deg, #1e3a8a, #2563eb); }
+.fin-camp .gros-titre { font-size: 1.7rem; font-weight: 900; letter-spacing: .5px; }
+.fin-camp p { margin: 6px 0 0; }
+.fin-camp .verdict { font-weight: 700; font-size: 1.05rem; }

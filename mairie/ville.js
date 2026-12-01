@@ -613,6 +613,8 @@
 
   // Colonnes de troupes : celles qui partent de ma ville et celles qui arrivent pour l'attaquer
   function dessinerColonnes(etat, j, g, mairie, liste, t) {
+    // la destination d'une colonne : la ville d'un maire, ou une commune du front
+    const cibleDe = c => c.commune ? { ville: window.Moteur.communeDe(etat, c.commune) || j.ville } : etat.joueurs[c.vers];
     for (const c of etat.convois) {
       const k = clamp((t - c.depart) / (c.arrivee - c.depart), 0, 1);
       let depart, arrivee, k2, att = etat.joueurs[c.de];
@@ -620,9 +622,9 @@
       if (c.vers === j.id && !c.retour && k > 0.55) { // l'ennemi arrive
         depart = entreeVers(g, etat, att, j); arrivee = [mairie[0] + 0.5, mairie[1] + 0.5]; k2 = (k - 0.55) / 0.45;
       } else if (c.de === j.id && !c.retour && k < 0.45) { // mes troupes partent
-        arrivee = entreeVers(g, etat, etat.joueurs[c.vers], j); depart = [mairie[0] + 0.5, mairie[1] + 0.5]; k2 = k / 0.45;
+        arrivee = entreeVers(g, etat, cibleDe(c), j); depart = [mairie[0] + 0.5, mairie[1] + 0.5]; k2 = k / 0.45;
       } else if (c.de === j.id && c.retour && k > 0.55) { // retour à la maison
-        depart = entreeVers(g, etat, etat.joueurs[c.vers], j); arrivee = [mairie[0] + 0.5, mairie[1] + 0.5]; k2 = (k - 0.55) / 0.45;
+        depart = entreeVers(g, etat, cibleDe(c), j); arrivee = [mairie[0] + 0.5, mairie[1] + 0.5]; k2 = (k - 0.55) / 0.45;
       } else continue;
       const types = [];
       for (const u of Object.keys(c.unites)) for (let i = 0; i < Math.min(c.unites[u] || 0, 10); i++) types.push(u);

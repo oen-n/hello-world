@@ -208,10 +208,85 @@
       convois: [],
       alliances: [],
       invitations: [],
+      communes: creerCommunes(),
+      pointChaud: null,
+      prochainPointChaud: 150,
+      trophees: { gauche: 0, droite: 0 },
       journal: [],
       chat: [],
       prochainId: 1,
     };
+  }
+
+  // ----- Le front : les communes de la région à conquérir pour son camp -----
+  // inf va de −100 (100 % à gauche) à +100 (100 % à droite). Au-delà de ±SEUIL_PRISE, la commune est prise.
+  const SEUIL_PRISE = 35, DUREE_GARNISON = 30, BONUS_COMMUNE = 0.03, BONUS_COMMUNES_MAX = 0.6;
+  const POINTS_CHAUDS = ['Élection municipale anticipée', 'Grand débat télévisé', 'Référendum local', 'Fête de la musique', 'Marché du dimanche',
+    'Inauguration du nouveau Super U', 'Finale de la coupe de foot', 'Foire aux bestiaux', 'Concert gratuit sur la place', 'Fermeture de l’usine'];
+  function creerCommunes() { return VILLES.map(v => ({ nom: v.nom, lon: v.lon, lat: v.lat, inf: 0, garnison: [] })); }
+  const campInf = inf => inf >= SEUIL_PRISE ? 'droite' : inf <= -SEUIL_PRISE ? 'gauche' : null;
+  const sensCamp = camp => camp === 'gauche' ? -1 : 1;
+  const communeDe = (s, nom) => (s.communes || []).find(c => c.nom === nom) || null;
+  function campGarnison(s, c) { for (const g of c.garnison) if (s.joueurs[g.de]) return s.joueurs[g.de].camp; return null; }
+  function pression(unites) { let p = 0; for (const k in unites) if (UNITES[k]) p += (UNITES[k].atk + UNITES[k].def / 2) * unites[k]; return p; }
+  function defGarnison(s, c) { let d = 0; for (const g of c.garnison) for (const k in g.unites) if (UNITES[k]) d += UNITES[k].def * g.unites[k]; return d; }
+  // vitesse de conquête (points d'influence par seconde) d'une garnison
+  const vitesseInf = (p, chaud) => clamp(1.5 + p / 6, 1.5, 12) * (chaud ? 2 : 1);
+  function renvoyer(s, c, g) {
+    const j = s.joueurs[g.de]; if (!j || !nbUnites(g.unites)) return;
+    const d = dureeTrajet(c, j.ville);
+    s.convois.push({ id: s.prochainId++, de: g.de, vers: null, commune: c.nom, unites: g.unites, depart: s.t, arrivee: s.t + d, retour: true, butin: 0 });
+  }
+  function scoreCamps(s) {
+    const r = { gauche: { communes: 0, villes: 0, trophees: 0, total: 0 }, droite: { communes: 0, villes: 0, trophees: 0, total: 0 } };
+    for (const c of s.communes || []) { const k = campInf(c.inf); if (k) r[k].communes++; }
+    for (const id of s.ordre) { const j = s.joueurs[id]; r[j.camp === 'gauche' ? 'gauche' : 'droite'].villes++; }
+    for (const k of ['gauche', 'droite']) { r[k].trophees = (s.trophees || {})[k] || 0; r[k].total = r[k].communes + 2 * r[k].villes + 3 * r[k].trophees; }
+    return r;
+  }
+  function majCommunes(s, dt) {
+    if (!s.communes) s.communes = creerCommunes().filter(c => s.ordre.every(id => distanceKm(c, s.joueurs[id].ville) >= 12 && c.nom !== s.joueurs[id].ville.nom));
+    if (!s.trophees) s.trophees = { gauche: 0, droite: 0 };
+    if (s.prochainPointChaud === undefined) s.prochainPointChaud = s.t + 60;
+    const pc = s.pointChaud;
+    for (const c of s.communes) {
+      // les garnisons rentrent quand leur temps est fini
+      for (const g of c.garnison.filter(g => s.t >= g.fin || !s.joueurs[g.de])) renvoyer(s, c, g);
+      c.garnison = c.garnison.filter(g => s.t < g.fin && s.joueurs[g.de]);
+      const camp = campGarnison(s, c);
+      const avant = campInf(c.inf);
+      if (camp) {
+        let p = 0; for (const g of c.garnison) p += pression(g.unites);
+        c.inf = clamp(c.inf + sensCamp(camp) * vitesseInf(p, pc && pc.nom === c.nom) * dt, -100, 100);
+      }
+      const apres = campInf(c.inf);
+      if (apres !== avant) {
+        const qui = [...new Set(c.garnison.map(g => s.joueurs[g.de]).filter(Boolean))];
+        if (apres) {
+          for (const j of qui) { j.argent += 150; j.stats.communes = (j.stats.communes || 0) + 1; }
+          log(s, `🚩 ${c.nom} passe ${apres === 'gauche' ? 'à GAUCHE 🌹' : 'à DROITE 🔵'} !${qui.length ? ` Bravo ${qui.map(j => j.nom).join(', ')} (+150 €)` : ''}`, null);
+        } else log(s, `⚠️ ${c.nom} redevient neutre : ${avant === 'gauche' ? 'la gauche' : 'la droite'} l’a perdue !`, null);
+      }
+    }
+    // Bonus pour tout le camp : chaque commune tenue rapporte des impôts à tous ses maires
+    const sc = scoreCamps(s);
+    for (const id of s.ordre) { const j = s.joueurs[id]; j.bonusCamp = Math.min(BONUS_COMMUNES_MAX, BONUS_COMMUNE * sc[j.camp === 'gauche' ? 'gauche' : 'droite'].communes); }
+    // Points chauds : une commune disputée où tout se joue pendant 90 s
+    if (pc && s.t >= pc.fin) {
+      const c = communeDe(s, pc.nom), k = c && campInf(c.inf);
+      if (k) {
+        s.trophees[k]++;
+        for (const id of s.ordre) { const j = s.joueurs[id]; if (j.camp === k) j.argent += 400; }
+        log(s, `🏆 ${pc.titre} à ${pc.nom} : ${k === 'gauche' ? 'la GAUCHE 🌹' : 'la DROITE 🔵'} l’emporte ! +400 € pour tous ses maires et +1 trophée.`, null);
+      } else log(s, `🤷 ${pc.titre} à ${pc.nom} : personne ne l’emporte, la commune reste neutre.`, null);
+      s.pointChaud = null; s.prochainPointChaud = s.t + rnd(100, 140);
+    }
+    if (!s.pointChaud && s.t >= s.prochainPointChaud && s.communes.length && s.ordre.length) {
+      const cand = [...s.communes].sort((a, b) => Math.abs(a.inf) - Math.abs(b.inf) + rnd(-25, 25));
+      const c = cand[0];
+      s.pointChaud = { nom: c.nom, titre: POINTS_CHAUDS[Math.floor(Math.random() * POINTS_CHAUDS.length)], debut: s.t, fin: s.t + 90 };
+      log(s, `🔥 POINT CHAUD : ${s.pointChaud.titre} à ${c.nom} ! Le camp qui tient la commune dans 90 s gagne un trophée (et la conquête y va 2× plus vite).`, null);
+    }
   }
 
   function villeLibre(s, nom) { return !Object.values(s.joueurs).some(j => j.ville.nom === nom); }
@@ -262,11 +337,22 @@
       v = libres[Math.floor(Math.random() * Math.min(4, libres.length))];
       if (ville && ville.nom && villeLibre(s, nettoyerNom(ville.nom, ''))) v = { ...v, nom: nettoyerNom(ville.nom, v.nom) };
     }
+    // la commune où s'installe le maire (et ses voisines immédiates) quitte le front
+    if (s.communes) {
+      for (const c of s.communes.filter(c => distanceKm(c, v) < 12 || c.nom === v.nom)) for (const g of c.garnison) renvoyer(s, c, g);
+      s.communes = s.communes.filter(c => distanceKm(c, v) >= 12 && c.nom !== v.nom);
+      if (s.pointChaud && !communeDe(s, s.pointChaud.nom)) s.pointChaud = null;
+    }
+    // sans camp choisi (robots) : on renforce le camp qui a le moins de maires
+    if (camp !== 'gauche' && camp !== 'droite') {
+      const n = { gauche: 0, droite: 0 }; for (const x of Object.values(s.joueurs)) n[x.camp === 'gauche' ? 'gauche' : 'droite']++;
+      camp = n.gauche < n.droite ? 'gauche' : n.droite < n.gauche ? 'droite' : (Math.random() < 0.5 ? 'gauche' : 'droite');
+    }
     const couleursPrises = Object.values(s.joueurs).map(j => j.couleur);
     if (!COULEURS.includes(couleur) || couleursPrises.includes(couleur)) couleur = COULEURS.find(c => !couleursPrises.includes(c)) || COULEURS[s.ordre.length % COULEURS.length];
     const j = {
       id, nom: nettoyerNom(nom, 'Maire'), bot: !!bot,
-      camp: camp === 'gauche' ? 'gauche' : camp === 'droite' ? 'droite' : (Math.random() < 0.5 ? 'gauche' : 'droite'),
+      camp,
       embleme: EMBLEMES.includes(embleme) ? embleme : bot ? EMBLEMES[Math.floor(Math.random() * EMBLEMES.length)] : '🏛️',
       ville: v, couleur,
       argent: 600, pop: 1000, humeur: 60, impots: 'normal',
@@ -274,7 +360,7 @@
       grille: nouvelleGrille(),
       unites: { police: 4, crs: 0, gendarme: 0, soldat: 0, para: 0, blinde: 0, rafale: 0 },
       prochaineManif: s.t + 75 + rnd(0, 20), manifAnnoncee: null,
-      stats: { manifsGagnees: 0, manifsPerdues: 0, victoires: 0, defaites: 0, pille: 0 },
+      stats: { manifsGagnees: 0, manifsPerdues: 0, victoires: 0, defaites: 0, pille: 0, communes: 0, batailles: 0 },
       enLigne: true,
     };
     s.joueurs[id] = j; s.ordre.push(id);
@@ -387,7 +473,7 @@
     return h;
   }
   function revenu(j) {
-    return j.pop / 100 * IMPOTS[j.impots].mult * (0.5 + j.humeur / 100) * (1 + 0.15 * (j.bat.mairie - 1) + 0.05 * (j.bat.ecole || 0) + 0.08 * (j.bat.usine || 0) + effetsAjouts(j).impots);
+    return j.pop / 100 * IMPOTS[j.impots].mult * (0.5 + j.humeur / 100) * (1 + 0.15 * (j.bat.mairie - 1) + 0.05 * (j.bat.ecole || 0) + 0.08 * (j.bat.usine || 0) + effetsAjouts(j).impots + (j.bonusCamp || 0));
   }
   function entretien(j) {
     let e = 0;
@@ -397,7 +483,7 @@
   function popMax(j) { return 1000 + 400 * j.bat.logements + 500 * (j.bat.stade || 0) + effetsAjouts(j).habitants; }
   function score(j) {
     let b = 0; for (const k in j.bat) b += j.bat[k];
-    return Math.round(j.pop / 10 + b * 25 + j.stats.victoires * 150 + j.stats.manifsGagnees * 40 + j.stats.pille / 20);
+    return Math.round(j.pop / 10 + b * 25 + j.stats.victoires * 150 + j.stats.manifsGagnees * 40 + j.stats.pille / 20 + (j.stats.communes || 0) * 60 + (j.stats.batailles || 0) * 80);
   }
   function forceManif(s, j) {
     const min = s.t / 60;
@@ -517,11 +603,28 @@
         envoyerRenfortsVisibles(s, cible.id, s.convois[s.convois.length - 1].arrivee);
         return { ok: true, msg: `Troupes en route vers ${cible.ville.nom} (${Math.round(duree)} s).` };
       }
+      case 'campagne': {
+        const c = communeDe(s, a.commune);
+        if (!c) return { ok: false, msg: 'Commune inconnue.' };
+        const envoi = {}; let total = 0;
+        for (const k in UNITES) {
+          const n = clamp(Math.floor((a.unites || {})[k] || 0), 0, j.unites[k] || 0);
+          if (n > 0) { envoi[k] = n; total += n; }
+        }
+        if (!total) return { ok: false, msg: 'Choisis des troupes à envoyer.' };
+        for (const k in envoi) j.unites[k] -= envoi[k];
+        const duree = dureeTrajet(j.ville, c);
+        s.convois.push({ id: s.prochainId++, de: id, vers: null, commune: c.nom, unites: envoi, depart: s.t, arrivee: s.t + duree, retour: false });
+        const ennemi = campGarnison(s, c);
+        log(s, `${j.camp === 'gauche' ? '✊' : '📣'} ${j.nom} (${j.ville.nom}) part en campagne à ${c.nom}${ennemi && ennemi !== j.camp ? ' : ça va castagner !' : ''}`, null);
+        return { ok: true, msg: `🚩 Troupes en route vers ${c.nom} (${Math.round(duree)} s).` };
+      }
       case 'chat': {
         const txt = String(a.txt || '').slice(0, 200).trim();
         const al = a.alliance ? allianceDe(s, id) : null;
         if (a.alliance && !al) return { ok: false, msg: 'Tu n’as pas d’alliance.' };
-        if (txt) { s.chat.push({ id: s.prochainId++, t: Math.round(s.t), de: j.nom, couleur: j.couleur, txt, pour: al ? [...al.membres] : undefined, alliance: al ? al.nom : undefined }); if (s.chat.length > 80) s.chat.shift(); }
+        const pour = al ? [...al.membres] : a.camp ? s.ordre.filter(m => s.joueurs[m].camp === j.camp) : undefined;
+        if (txt) { s.chat.push({ id: s.prochainId++, t: Math.round(s.t), de: j.nom, couleur: j.couleur, txt, pour, alliance: al ? al.nom : undefined, camp: !al && a.camp ? j.camp : undefined }); if (s.chat.length > 80) s.chat.shift(); }
         return { ok: true };
       }
       case 'allianceInviter': {
@@ -629,6 +732,7 @@
   }
 
   function arriveeConvoi(s, c) {
+    if (c.commune) return arriveeCommune(s, c);
     const att = s.joueurs[c.de], def = s.joueurs[c.vers];
     if (!att || !def) return;
     if (c.renfort) return; // purement visuel : l'aide est comptée dans la bataille
@@ -661,6 +765,41 @@
       log(s, `🛡️ ${def.ville.nom} a repoussé l’attaque de ${att.ville.nom}${aide} ! (${Math.round(A)} contre ${Math.round(D)})`, null);
       if (nbUnites(survivants)) s.convois.push({ id: s.prochainId++, de: att.id, vers: def.id, unites: survivants, depart: s.t, arrivee: s.t + (c.arrivee - c.depart), retour: true, butin: 0 });
     }
+  }
+
+  function arriveeCommune(s, c) {
+    const j = s.joueurs[c.de]; if (!j) return;
+    if (c.retour) {
+      for (const k in c.unites) j.unites[k] = (j.unites[k] || 0) + c.unites[k];
+      return;
+    }
+    const com = communeDe(s, c.commune);
+    if (!com) { for (const k in c.unites) j.unites[k] = (j.unites[k] || 0) + c.unites[k]; return; }
+    const ennemi = campGarnison(s, com);
+    let unites = { ...c.unites };
+    if (ennemi && ennemi !== j.camp) {
+      // Bataille rangée sur la place du marché
+      const A = puissanceAtk(unites) * rnd(0.9, 1.1), G = defGarnison(s, com) * 1.1 * rnd(0.9, 1.1);
+      const nomsDef = [...new Set(com.garnison.map(g => s.joueurs[g.de] && s.joueurs[g.de].nom).filter(Boolean))].join(', ');
+      if (A > G) {
+        retirer(unites, pertes(unites, 0.5 * G / A));
+        for (const g of com.garnison) { retirer(g.unites, pertes(g.unites, 0.6)); renvoyer(s, com, g); const d = s.joueurs[g.de]; if (d) d.stats.defaites++; }
+        com.garnison = [];
+        j.stats.batailles = (j.stats.batailles || 0) + 1;
+        log(s, `⚔️ Bataille de ${com.nom} : ${j.nom} ${j.camp === 'gauche' ? '🌹' : '🔵'} chasse ${nomsDef} ! (${Math.round(A)} contre ${Math.round(G)})`, null);
+      } else {
+        retirer(unites, pertes(unites, 0.65));
+        for (const g of com.garnison) { retirer(g.unites, pertes(g.unites, 0.3 * A / Math.max(G, 1))); const d = s.joueurs[g.de]; if (d) d.stats.batailles = (d.stats.batailles || 0) + 1; }
+        j.stats.defaites++;
+        log(s, `🛡️ Bataille de ${com.nom} : ${nomsDef} ${ennemi === 'gauche' ? '🌹' : '🔵'} repousse ${j.nom} ! (${Math.round(A)} contre ${Math.round(G)})`, null);
+        renvoyer(s, com, { de: j.id, unites });
+        return;
+      }
+    }
+    if (!nbUnites(unites)) return;
+    const deja = com.garnison.find(g => g.de === j.id);
+    if (deja) { for (const k in unites) deja.unites[k] = (deja.unites[k] || 0) + unites[k]; deja.fin = s.t + DUREE_GARNISON; }
+    else com.garnison.push({ de: j.id, unites, arrive: s.t, fin: s.t + DUREE_GARNISON });
   }
 
   // ----- Robots (maires gérés par l'ordinateur) -----
@@ -700,6 +839,24 @@
     if (j.argent > 2500) {
       const u = ['rafale', 'blinde', 'para', 'gendarme', 'soldat', 'crs', 'police'].find(k => !UNITES[k].req || j.bat[UNITES[k].req[0]] >= UNITES[k].req[1]);
       if (u) faire({ type: 'recruter', unite: u, n: Math.max(1, Math.floor((j.argent - 1500) / UNITES[u].prix)) });
+    }
+    // Campagne : envoyer des troupes en trop conquérir une commune pour le camp
+    if (s.communes && s.communes.length && Math.random() < 0.35 && !s.convois.some(c => c.de === j.id && c.commune && !c.retour) && !s.communes.some(c => c.garnison.some(g => g.de === j.id))) {
+      const envoi = {}, garde = { ...j.unites }, besoin = forceManif(s, j) * 1.3;
+      let n = 0;
+      for (const k of ['police', 'crs', 'gendarme', 'soldat', 'para', 'blinde']) {
+        while ((garde[k] || 0) > 0 && n < 14) {
+          garde[k]--;
+          if (puissanceDef({ ...j, unites: garde }) < besoin) { garde[k]++; break; }
+          envoi[k] = (envoi[k] || 0) + 1; n++;
+        }
+      }
+      if (n >= 2) {
+        const sens = sensCamp(j.camp), pc = s.pointChaud;
+        const cibles = s.communes.filter(c => c.inf * sens < 90 && !(campGarnison(s, c) && campGarnison(s, c) !== j.camp && defGarnison(s, c) * 1.2 > puissanceAtk(envoi)));
+        cibles.sort((a, b) => (distanceKm(j.ville, a) - (pc && pc.nom === a.nom ? 120 : 0) + a.inf * sens * 0.6) - (distanceKm(j.ville, b) - (pc && pc.nom === b.nom ? 120 : 0) + b.inf * sens * 0.6));
+        if (cibles.length) faire({ type: 'campagne', commune: cibles[Math.floor(Math.random() * Math.min(2, cibles.length))].nom, unites: envoi });
+      }
     }
     // Attaque opportuniste
     if (s.t > s.treve && Math.random() < 0.15) {
@@ -747,14 +904,18 @@
       if (s.t >= j.prochaineManif) manif(s, j);
       if (j.bot) { j._botT = (j._botT || 0) + dt; if (j._botT > 3) { j._botT = 0; cerveauBot(s, j); } }
     }
+    majCommunes(s, dt);
     s.invitations = (s.invitations || []).filter(i => s.t - i.t < 90 && s.joueurs[i.de] && s.joueurs[i.vers]);
     const arrives = s.convois.filter(c => s.t >= c.arrivee);
     s.convois = s.convois.filter(c => s.t < c.arrivee);
     for (const c of arrives) arriveeConvoi(s, c);
     if (s.duree && s.t >= s.duree) {
       s.fini = true;
-      const cl = classement(s);
-      log(s, `🏆 Fin du mandat ! ${cl[0].nom} (${cl[0].ville.nom}) remporte la partie avec ${cl[0].score} points.`, null);
+      const cl = classement(s), sc = scoreCamps(s);
+      let v = sc.gauche.total > sc.droite.total ? 'gauche' : sc.droite.total > sc.gauche.total ? 'droite' : null;
+      if (!v) { const p = { gauche: 0, droite: 0 }; cl.forEach(j => { p[j.camp === 'gauche' ? 'gauche' : 'droite'] += j.score; }); v = p.gauche >= p.droite ? 'gauche' : 'droite'; }
+      s.vainqueur = v;
+      log(s, `🏆 Fin du mandat ! ${v === 'gauche' ? 'La GAUCHE 🌹' : 'La DROITE 🔵'} remporte la bataille des Pays de la Loire (${sc[v].total} à ${sc[v === 'gauche' ? 'droite' : 'gauche'].total}) ! Meilleur maire : ${cl[0].nom} (${cl[0].ville.nom}).`, null);
     }
   }
 
@@ -765,6 +926,7 @@
   const api = {
     VILLES, BATIMENTS, UNITES, IMPOTS, MANIFS, CAMPS, EMBLEMES, COULEURS, GEO, BONUS_IDEOLOGIE, TAILLE_ALLIANCE, PART_RENFORT,
     allianceDe, allies, sontAllies, renforts,
+    SEUIL_PRISE, DUREE_GARNISON, BONUS_COMMUNE, campInf, communeDe, campGarnison, pression, defGarnison, vitesseInf, scoreCamps,
     proj, projInverse, ajouterContenu, appliquerMods, autoriseCamp, effetsAjouts, dansRegion, campDe, infoBat, infoUnite, humeurImpots,
     nouvellePartie, ajouterJoueur, action, tick, classement,
     puissanceDef, puissanceAtk, revenu, entretien, popMax, score, forceManif, prixBatiment, maxBatiment, distanceKm, dureeTrajet, grilleDe, auBordDuneRoute, cle, PRIX_ROUTE, EMPRISE, casesDe,

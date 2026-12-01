@@ -96,9 +96,20 @@ Nouvelle appli : ajouter une ligne dans `APPLIS` (`reseaux.js`).
 
 ---
 
-# 🏛️ Monsieur le Maire – La guerre des communes (dossier `mairie/`)
+# 🏛️ Monsieur le Maire – Gauche contre Droite (dossier `mairie/`)
 
 Jeu entre potes, en ligne : `https://oen-n.github.io/hello-world/mairie/`
+
+**Le principe : deux équipes, la gauche 🌹 et la droite 🔵, se battent pour les Pays de la Loire.** À la fin du mandat, le camp qui tient le plus de territoire gagne.
+
+- **🚩 Le front** : chaque commune de la région (Nantes, Angers, Le Mans, Laval, Cholet…) est à conquérir. On y envoie des troupes en campagne (onglet ⚔️ Front ou en touchant la commune sur la carte) : tant qu'elles y restent (30 s), la commune penche vers leur camp, jusqu'à basculer. Si l'autre camp tient déjà la place : **bataille** ;
+- une **jauge Gauche / Droite** en haut de l'écran montre qui gagne en direct (communes + 2 par ville de joueur + 3 par trophée) ;
+- **🔥 points chauds** réguliers (élection anticipée, grand débat, finale de foot…) : le camp qui tient la commune au bout de 90 s gagne un trophée et 400 € pour chacun de ses maires ;
+- chaque commune tenue donne **+3 % d'impôts à tous les maires du camp** : on joue vraiment en équipe ;
+- **chat « Mon camp »** pour s'organiser, écran de mission au début, écran de victoire du camp à la fin (avec le meilleur maire) et bouton pour partager le résultat ;
+- les robots complètent les équipes (ils rejoignent le camp le moins nombreux) et font campagne eux aussi.
+
+Et autour :
 
 - Chacun crée sa ville dans les Pays de la Loire : son nom, **sa photo** (affichée sur la carte, en affiche géante sur la mairie et dans le classement), l'endroit sur la carte (ou une vraie commune), sa couleur, son emblème ;
 - chacun choisit son camp : **gauche** (militants, syndicats, étudiants, black bloc, camion sono, montgolfière) ou **droite** (police, CRS, gendarmes, armée, blindés, Rafale) ;
@@ -106,9 +117,9 @@ Jeu entre potes, en ligne : `https://oen-n.github.io/hello-world/mairie/`
 - **vue « Ma ville »** en 3D isométrique style pixel : on démarre avec une mairie, un commissariat et deux routes, puis on construit soi-même routes, logements, parcs, caserne… case par case, avec habitants, voitures et forces de l'ordre qui circulent, et les manifs / attaques qui débarquent dans la ville ;
 - la carte de la région est remplie de petits bonhommes animés : habitants, policiers, CRS, soldats, blindés, manifestants avec pancartes, colonnes de troupes en marche (zoom avec la molette ou ＋／－) ;
 - après 3 minutes de trêve, on peut envoyer ses troupes piller les villes des autres ;
-- **🤖 l'IA du jeu** : dans l'onglet « IA & Infos » (ou « @ia … » dans le chat), chacun demande ce qu'il veut — un hôpital, des pompiers, une manif de licornes, une canicule… — et ça s'ajoute au jeu pour tout le monde (bâtiment à construire, troupe à recruter, événement, nouvelle manif). Les chiffres sont bornés par le moteur pour garder la partie équilibrée ;
+- **🤖 l'IA du jeu** : dans l'onglet « 🤖 Infos » (ou « @ia … » dans le chat), chacun demande ce qu'il veut — un hôpital, des pompiers, une manif de licornes, une canicule… — et ça s'ajoute au jeu pour tout le monde (bâtiment à construire, troupe à recruter, événement, nouvelle manif). Les chiffres sont bornés par le moteur pour garder la partie équilibrée ;
 - **🤝 alliances** entre villes du même camp (onglet Alliés, 4 villes max) : pas d'attaque entre alliés, renforts automatiques (20 % de la défense de chaque allié) quand l'un d'eux se fait attaquer ou manifester dessus, dons d'argent, chat secret, nom d'alliance et score d'alliance ;
-- le meilleur score à la fin du mandat gagne.
+- le camp avec le plus de territoire gagne, et le meilleur maire est désigné.
 
 ### Brancher Claude (facultatif)
 
@@ -118,7 +129,7 @@ Un joueur crée la partie (son navigateur sert de serveur, il garde la page ouve
 
 | Fichier | Rôle |
 |---|---|
-| `mairie/engine.js` | Règles du jeu (économie, manifs, combats, robots) |
+| `mairie/engine.js` | Règles du jeu (économie, manifs, combats, front et points chauds, robots) |
 | `mairie/ville.js` | Vue « Ma ville » isométrique (construction, habitants, voitures, manifs) |
 | `mairie/anim.js` | Petits bonhommes sur la carte de la région |
 | `mairie/ia.js` | L'IA du jeu (Claude via le SDK officiel `mairie/vendor/anthropic-sdk.js`, ou IA simple sans clé) |

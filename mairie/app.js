@@ -55,6 +55,8 @@
       img.src = url;
     });
   }
+  const COUL_CAMP = { gauche: '#e11d48', droite: '#1d4ed8' };
+  const nomCamp = k => k === 'gauche' ? '🌹 Gauche' : '🔵 Droite';
   const avatar = (id, taille = 22) => photos[id] ? `<img class="avatar" src="${photos[id]}" width="${taille}" height="${taille}" alt="">` : '';
 
   // ================= ACCUEIL =================
@@ -234,7 +236,7 @@
       onMessage(m) {
         if (!m) return;
         if (m.t === 'bienvenue') monId = m.id;
-        else if (m.t === 'etat') { etat = m.s; M.appliquerMods(etat); recuA = performance.now(); if (premiere) { premiere = false; afficherJeu(); } rendre(); }
+        else if (m.t === 'etat') { etat = m.s; M.appliquerMods(etat); recuA = performance.now(); if (premiere && etat.joueurs[monId]) { premiere = false; afficherJeu(); } rendre(); }
         else if (m.t === 'res') toast(m.r.msg, !m.r.ok);
         else if (m.t === 'photos' && m.p && typeof m.p === 'object') { photos = {}; for (const k in m.p) if (photoValide(m.p[k])) photos[k] = m.p[k]; photosModifiees = true; rendre(true); }
       },
@@ -283,7 +285,14 @@
     window.Ville.init($('#vue-ville'), { onCase: toucherCase });
     choisirVue('ville');
     requestAnimationFrame(animer);
+    const moi = etat.joueurs[monId];
+    if (moi && !store.get('mlm-tuto-' + etat.code + '-' + monId)) {
+      $('#tuto-camp').innerHTML = `Tu joues pour <b class="camp-tag ${moi.camp}">${nomCamp(moi.camp)}</b>. Ton équipe : ${etat.ordre.map(id => etat.joueurs[id]).filter(j => j.camp === moi.camp).map(j => esc(j.nom)).join(', ')}.`;
+      $('#tuto').hidden = false;
+    }
   }
+  $('#tuto-ok').onclick = () => { $('#tuto').hidden = true; if (etat) store.set('mlm-tuto-' + etat.code + '-' + monId, '1'); };
+  $('#front').onclick = () => { choisirOnglet('attaque'); if (etat && etat.pointChaud) cibleAttaque = 'c:' + etat.pointChaud.nom; rendre(true); };
 
   document.querySelectorAll('.onglets button').forEach(b => b.onclick = () => choisirOnglet(b.dataset.onglet));
   function choisirOnglet(o) {
@@ -296,7 +305,8 @@
 
   $('#b-code').onclick = async () => {
     const url = location.origin + location.pathname + '?code=' + etat.code + (R.LOCAL ? '&local' : '');
-    const txt = `🏛️ Viens jouer à « Monsieur le Maire » avec moi ! Code de la partie : ${etat.code}\n${url}`;
+    const moi = etat.joueurs[monId];
+    const txt = `🌹🔵 Gauche contre Droite : viens m’aider à conquérir les Pays de la Loire dans « Monsieur le Maire » !${moi ? ` Je joue ${moi.camp === 'gauche' ? 'à gauche 🌹' : 'à droite 🔵'}.` : ''} Code de la partie : ${etat.code}\n${url}`;
     try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { return; }
     try { await navigator.clipboard.writeText(txt); toast('Lien copié ! Envoie-le à tes potes.'); }
     catch (e) { prompt('Copie ce message pour tes potes :', txt); }
@@ -305,7 +315,7 @@
   $('#chat-form').onsubmit = e => {
     e.preventDefault();
     const t = $('#chat-txt').value.trim(); if (!t) return;
-    agir(/^\s*@?ia\b/i.test(t) ? { type: 'demande', txt: t } : { type: 'chat', txt: t }); $('#chat-txt').value = '';
+    agir(/^\s*@?ia\b/i.test(t) ? { type: 'demande', txt: t } : { type: 'chat', txt: t, camp: $('#chat-canal').value === 'camp' }); $('#chat-txt').value = '';
   };
   $('#ia-form').onsubmit = e => {
     e.preventDefault();
@@ -349,7 +359,8 @@
     } else if (d.act === 'toutes') {
       const moi = etat.joueurs[monId]; for (const k in M.UNITES) envoi[k] = d.n === 'tout' ? moi.unites[k] : 0; rendre(true);
     } else if (d.act === 'attaquer') {
-      agir({ type: 'attaquer', cible: cibleAttaque, unites: { ...envoi } });
+      if (String(cibleAttaque).startsWith('c:')) agir({ type: 'campagne', commune: cibleAttaque.slice(2), unites: { ...envoi } });
+      else agir({ type: 'attaquer', cible: cibleAttaque, unites: { ...envoi } });
       for (const k in envoi) envoi[k] = 0;
     } else if (d.act === 'bots' && estHote) {
       const n = Object.values(etat.joueurs).filter(j => j.bot).length;
@@ -364,7 +375,7 @@
   const P = v => proj(v.lon, v.lat);
   const VB0 = { x: 0, y: 0, w: 1020, h: 990 };
   let vb = { ...VB0 }, vbCible = { ...VB0 }, zoomMaVille = false;
-  let calqueVilles, calqueConvois;
+  let calqueVilles, calqueConvois, calqueCommunes;
   function dessinerFond() {
     const svg = $('#carte');
     const pts = l => l.map(([a, b]) => proj(a, b).map(n => n.toFixed(1)).join(',')).join(' ');
@@ -375,8 +386,8 @@
       <polyline points="${pts(LOIRE)}" class="fleuve large"/><polyline points="${pts(MAYENNE_R)}" class="fleuve"/><polyline points="${pts(SARTHE_R)}" class="fleuve"/>
       ${DEPTS.map(([n, lo, la]) => { const [x, y] = proj(lo, la); return `<text x="${x}" y="${y}" class="dept">${n}</text>`; }).join('')}
       <text x="${proj(-2.45, 46.55)[0]}" y="${proj(-2.45, 46.55)[1]}" class="ocean">Océan Atlantique</text>
-      <defs id="c-photos"></defs><g id="c-liens"></g><g id="c-villes"></g><g id="c-convois"></g>`;
-    calqueVilles = svg.querySelector('#c-villes'); calqueConvois = svg.querySelector('#c-convois');
+      <defs id="c-photos"></defs><g id="c-liens"></g><g id="c-communes"></g><g id="c-villes"></g><g id="c-convois"></g>`;
+    calqueVilles = svg.querySelector('#c-villes'); calqueCommunes = svg.querySelector('#c-communes'); calqueConvois = svg.querySelector('#c-convois');
     window.Foule.init(svg, $('#foule'), proj);
     appliquerVB();
   }
@@ -451,12 +462,35 @@
   window.addEventListener('pointerup', () => { glisse = null; });
   $('#carte').addEventListener('click', e => {
     if (aGlisse) return;
+    const co = e.target.closest('[data-commune]');
+    if (co) { cibleAttaque = 'c:' + co.dataset.commune; choisirOnglet('attaque'); return; }
     const g = e.target.closest('[data-joueur]'); if (!g) return;
     const id = g.dataset.joueur;
     if (id === monId) { idVu = monId; choisirVue('ville'); return; }
     cibleAttaque = id; choisirOnglet('attaque');
   });
 
+  function dessinerCommunes(zf) {
+    if (!calqueCommunes) return;
+    const pc = etat.pointChaud;
+    let h = '';
+    for (const c of etat.communes || []) {
+      const [x, y] = P(c), k = M.campInf(c.inf), sens = c.inf < 0 ? 'gauche' : 'droite';
+      const coul = Math.abs(c.inf) < 2 ? '#9ca3af' : COUL_CAMP[sens];
+      const r = 13 * Math.max(0.6, zf), circ = 2 * Math.PI * (r + 3);
+      const gar = M.campGarnison(etat, c), nb = c.garnison.reduce((n, g) => n + Object.values(g.unites).reduce((a, b) => a + b, 0), 0);
+      const chaud = pc && pc.nom === c.nom, cible = cibleAttaque === 'c:' + c.nom;
+      h += `<g class="commune-front${k ? ' prise ' + k : ''}${chaud ? ' chaud' : ''}${cible ? ' cible' : ''}" data-commune="${esc(c.nom)}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
+        ${chaud ? `<circle r="${r + 16}" class="anneau-chaud"/>` : ''}${cible ? `<circle r="${r + 9}" class="viseur"/>` : ''}
+        <circle r="${r}" fill="${coul}" fill-opacity="${(0.18 + 0.6 * Math.abs(c.inf) / 100).toFixed(2)}" stroke="${coul}" stroke-width="${k ? 3 : 1.5}"/>
+        <circle r="${r + 3}" class="jauge" stroke="${coul}" stroke-dasharray="${(circ * Math.abs(c.inf) / 100).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90)"/>
+        <text y="${(r * 0.38).toFixed(1)}" class="drapeau-c" style="font-size:${(r * 1.05).toFixed(1)}px">${chaud ? '🔥' : k === 'gauche' ? '🌹' : k === 'droite' ? '🔵' : '🏳️'}</text>
+        <text y="${(-r - 6).toFixed(1)}" class="nom-c" style="font-size:${(12 * zf + 2).toFixed(1)}px">${esc(c.nom)}</text>
+        ${gar ? `<text y="${(r + 15 * zf + 4).toFixed(1)}" class="gar-c ${gar}" style="font-size:${(11 * zf + 2).toFixed(1)}px">${gar === 'gauche' ? '✊' : '👮'}${nb}</text>` : ''}
+      </g>`;
+    }
+    calqueCommunes.innerHTML = h;
+  }
   function dessinerVilles() {
     if (!calqueVilles) return;
     let html = '';
@@ -484,6 +518,7 @@
       </g>`;
     }
     calqueVilles.innerHTML = html;
+    dessinerCommunes(zf);
   }
   function tempsEstime() {
     if (!etat) return 0;
@@ -509,8 +544,8 @@
         }
       }
       for (const c of etat.convois) {
-        const a = etat.joueurs[c.de], b = etat.joueurs[c.vers]; if (!a || !b) continue;
-        const [x1, y1] = P(a.ville), [x2, y2] = P(b.ville);
+        const a = etat.joueurs[c.de], b = c.commune ? M.communeDe(etat, c.commune) : etat.joueurs[c.vers]; if (!a || !b) continue;
+        const [x1, y1] = P(a.ville), [x2, y2] = P(b.ville || b);
         html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="trajet${c.renfort ? ' renfort' : !c.retour && c.vers === monId ? ' danger' : ''}" stroke="${a.couleur}"/>`;
       }
       calqueConvois.innerHTML = html;
@@ -545,8 +580,16 @@
     $('#h-humeur').textContent = Math.round(moi.humeur) + (moi.humeur >= 60 ? ' 😀' : moi.humeur >= 35 ? ' 😐' : ' 😡');
     $('#h-def').textContent = fmt(M.puissanceDef(moi));
 
-    // Alerte manif / attaque
+    // Le front : la jauge Gauche / Droite
     const t = tempsEstime();
+    const sc = M.scoreCamps(etat), totF = Math.max(1, sc.gauche.total + sc.droite.total), pg = Math.round(100 * sc.gauche.total / totF);
+    const pc = etat.pointChaud, cpc = pc && M.communeDe(etat, pc.nom);
+    const tientPc = cpc && M.campInf(cpc.inf);
+    $('#front').innerHTML = `<span class="fg" style="width:${pg}%"><b>🌹 ${sc.gauche.total}</b><small>${sc.gauche.communes} communes${sc.gauche.trophees ? ` · 🏆${sc.gauche.trophees}` : ''}</small></span><span class="fd" style="width:${100 - pg}%"><small>${sc.droite.trophees ? `🏆${sc.droite.trophees} · ` : ''}${sc.droite.communes} communes</small><b>${sc.droite.total} 🔵</b></span>`
+      + (pc ? `<em class="pc">🔥 ${esc(pc.titre)} à <b>${esc(pc.nom)}</b> — ${Math.max(0, Math.ceil(pc.fin - t))} s · ${tientPc ? (tientPc === 'gauche' ? 'la gauche tient 🌹' : 'la droite tient 🔵') : 'personne ne tient'} <u>J’y vais !</u></em>` : '')
+      + `<i class="moi-camp ${moi.camp}">${moi.camp === 'gauche' ? '🌹' : '🔵'} ${moi.bonusCamp ? `+${Math.round(moi.bonusCamp * 100)} % d’impôts` : ''}</i>`;
+
+    // Alerte manif / attaque
     const attaques = etat.convois.filter(c => c.vers === monId && !c.retour && !c.renfort);
     const al = $('#alerte');
     if (attaques.length) {
@@ -573,7 +616,15 @@
 
     if (etat.fini && !rendre.finMontree) {
       rendre.finMontree = true;
-      $('#fin-classement').innerHTML = M.classement(etat).map((j, i) => `<li>${['🥇', '🥈', '🥉'][i] || ''} ${avatar(j.id)} <b>${esc(j.nom)}</b> — ${esc(j.ville.nom)} : ${fmt(j.score)} pts</li>`).join('');
+      $('#fin-classement').innerHTML = M.classement(etat).map((j, i) => `<li>${['🥇', '🥈', '🥉'][i] || ''} ${avatar(j.id)} <b>${esc(j.nom)}</b> ${j.camp === 'gauche' ? '🌹' : '🔵'} — ${esc(j.ville.nom)} : ${fmt(j.score)} pts</li>`).join('');
+      const v = etat.vainqueur || (sc.gauche.total >= sc.droite.total ? 'gauche' : 'droite'), gagne = moi.camp === v;
+      $('#fin-camp').className = 'fin-camp ' + v;
+      $('#fin-camp').innerHTML = `<div class="gros-titre">${v === 'gauche' ? '🌹 LA GAUCHE GAGNE !' : '🔵 LA DROITE GAGNE !'}</div><p>${sc[v].total} à ${sc[v === 'gauche' ? 'droite' : 'gauche'].total} · ${sc[v].communes} communes · 🏆 ${sc[v].trophees} trophée(s)</p><p class="verdict">${gagne ? '🎉 Ton camp a gagné, bravo !' : '😤 Ton camp a perdu… revanche ?'}</p>`;
+      $('#fin-partager').onclick = async () => {
+        const txt = `${v === 'gauche' ? '🌹 La GAUCHE' : '🔵 La DROITE'} a gagné la bataille des Pays de la Loire ${sc[v].total} à ${sc[v === 'gauche' ? 'droite' : 'gauche'].total} dans « Monsieur le Maire » ! Meilleur maire : ${M.classement(etat)[0].nom}. Revanche ? ${location.origin + location.pathname}`;
+        try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { return; }
+        try { await navigator.clipboard.writeText(txt); toast('Résultat copié !'); } catch (e) { prompt('Copie le résultat :', txt); }
+      };
       $('#fin').hidden = false;
       if (estHote) store.del('mlm-partie');
     }
@@ -616,7 +667,12 @@
     const miens = etat.convois.filter(c => c.de === monId);
     if (miens.length) {
       h += '<h3>🚚 Troupes en déplacement</h3>';
-      for (const c of miens) h += `<p class="petit">${c.renfort ? '🤝 Renforts vers' : c.retour ? '🏠 Retour de' : '⚔️ En route vers'} ${esc(etat.joueurs[c.vers].ville.nom)} : ${resumeUnites(c.unites, moi)} (${Math.max(0, Math.ceil(c.arrivee - tempsEstime()))} s)</p>`;
+      for (const c of miens) h += `<p class="petit">${c.renfort ? '🤝 Renforts vers' : c.retour ? '🏠 Retour de' : c.commune ? '🚩 En route vers' : '⚔️ En route vers'} ${esc(c.commune || (etat.joueurs[c.vers] ? etat.joueurs[c.vers].ville.nom : '?'))} : ${resumeUnites(c.unites, moi)} (${Math.max(0, Math.ceil(c.arrivee - tempsEstime()))} s)</p>`;
+    }
+    const garnisons = (etat.communes || []).flatMap(c => c.garnison.filter(g => g.de === monId).map(g => ({ c, g })));
+    if (garnisons.length) {
+      h += '<h3>🚩 En campagne</h3>';
+      for (const { c, g } of garnisons) h += `<p class="petit">🚩 ${esc(c.nom)} : ${resumeUnites(g.unites, moi)} — encore ${Math.max(0, Math.ceil(g.fin - tempsEstime()))} s (${Math.round(Math.abs(c.inf))} % ${c.inf < 0 ? 'à gauche' : 'à droite'})</p>`;
     }
     $('#o-forces').innerHTML = h;
   }
@@ -624,44 +680,79 @@
 
   function rendreAttaque(moi) {
     const t = tempsEstime();
-    let h = '';
-    if (t < etat.treve) h += `<p class="info">🕊️ Trêve républicaine : les attaques entre communes seront possibles dans <b>${Math.ceil(etat.treve - t)} s</b>. Prépare-toi !</p>`;
-    h += '<h3>🎯 Choisis ta cible</h3><div class="cibles">';
+    const sens = moi.camp === 'gauche' ? -1 : 1, pc = etat.pointChaud;
+    let h = `<p class="petit">🎯 Fais basculer les communes ${moi.camp === 'gauche' ? 'à gauche 🌹' : 'à droite 🔵'} : envoie des troupes, elles y restent ${M.DUREE_GARNISON} s et font pencher la commune. Si le camp d’en face y est, c’est la bataille !</p>`;
+    // --- Communes du front ---
+    const communes = [...(etat.communes || [])].map(c => ({ c, km: M.distanceKm(moi.ville, c) }));
+    communes.sort((a, b) => (pc && b.c.nom === pc.nom) - (pc && a.c.nom === pc.nom) || a.km - b.km);
+    h += `<h3>🚩 Conquérir une commune</h3><div class="cibles communes">`;
+    for (const { c, km } of communes) {
+      const k = M.campInf(c.inf), gar = M.campGarnison(etat, c), pct = Math.round(Math.abs(c.inf));
+      const etatTxt = k ? `${k === 'gauche' ? '🌹 à gauche' : '🔵 à droite'} (${pct} %)` : pct >= 2 ? `penche ${c.inf < 0 ? 'à gauche' : 'à droite'} (${pct} %)` : 'neutre';
+      const mien = c.garnison.some(g => g.de === monId);
+      h += `<button data-act="cible" data-id="c:${esc(c.nom)}" class="${cibleAttaque === 'c:' + c.nom ? 'actif' : ''}${k ? ' tenue-' + k : ''}${pc && pc.nom === c.nom ? ' chaud' : ''}">${pc && pc.nom === c.nom ? '🔥 ' : ''}${esc(c.nom)}<small>${etatTxt} · ${Math.round(km)} km${gar ? ` · ${gar === moi.camp ? (mien ? '🚩 tes troupes y sont' : '🚩 ton camp y est') : '⚔️ ennemis sur place'}` : ''}</small><span class="mini-jauge" style="--p:${(50 - c.inf / 2).toFixed(0)}%"></span></button>`;
+    }
+    if (!communes.length) h += '<p class="petit">Toutes les communes sont prises par des joueurs !</p>';
+    h += '</div>';
+    // --- Maires ---
+    if (t < etat.treve) h += `<p class="info">🕊️ Trêve républicaine : les attaques contre les villes des maires seront possibles dans <b>${Math.ceil(etat.treve - t)} s</b>. Les communes, c’est tout de suite !</p>`;
+    h += '<h3>⚔️ Attaquer un maire</h3><div class="cibles">';
     const autres = etat.ordre.filter(id => id !== monId).map(id => etat.joueurs[id]);
+    autres.sort((a, b) => (a.camp === moi.camp) - (b.camp === moi.camp));
     if (!autres.length) h += '<p class="petit">Personne d’autre pour l’instant. Partage le code de la partie à tes potes !</p>';
     for (const j of autres) {
       const km = Math.round(M.distanceKm(moi.ville, j.ville));
       const prot = (j.protege || 0) > t;
       const allie = M.sontAllies(etat, monId, j.id);
-      h += `<button data-act="cible" data-id="${esc(j.id)}" class="${cibleAttaque === j.id ? 'actif' : ''}${allie ? ' allie' : ''}" ${allie ? 'disabled title="Ton allié"' : ''}>${allie ? '🤝 ' : ''}${avatar(j.id, 26) || `<i style="background:${j.couleur}"></i>`}${esc(j.ville.nom)} ${M.campDe(j).emoji}<small>${esc(j.nom)} · ${km} km · 🛡️≈${fmt(arrondir(M.puissanceDef(j)))}${prot ? ' · protégée' : ''}</small></button>`;
+      h += `<button data-act="cible" data-id="${esc(j.id)}" class="${cibleAttaque === j.id ? 'actif' : ''}${allie ? ' allie' : ''}" ${allie ? 'disabled title="Ton allié"' : ''}>${allie ? '🤝 ' : ''}${avatar(j.id, 26) || `<i style="background:${j.couleur}"></i>`}${esc(j.ville.nom)} ${M.campDe(j).emoji}<small>${esc(j.nom)} · ${km} km · 🛡️≈${fmt(arrondir(M.puissanceDef(j)))}${prot ? ' · protégée' : ''}${j.camp === moi.camp ? ' · ton camp' : ''}</small></button>`;
     }
     h += '</div>';
-    let cible = etat.joueurs[cibleAttaque];
+    // --- Troupes à envoyer ---
+    const estCommune = String(cibleAttaque || '').startsWith('c:');
+    const com = estCommune ? M.communeDe(etat, cibleAttaque.slice(2)) : null;
+    let cible = estCommune ? null : etat.joueurs[cibleAttaque];
     if (cible && M.sontAllies(etat, monId, cible.id)) { h += `<p class="info">🤝 ${esc(cible.ville.nom)} est ton allié : pas question de l’attaquer !</p>`; cible = null; }
-    if (cible && cible.id !== monId) {
-      h += `<button class="secondaire" data-act="voir" data-id="${esc(cible.id)}">👀 Voir la ville de ${esc(cible.nom)}</button><h3>⚔️ Troupes à envoyer sur ${esc(cible.ville.nom)}</h3><div class="liste">`;
-      let atk = 0, garde = 0;
+    if (com || (cible && cible.id !== monId)) {
+      const nomC = com ? com.nom : cible.ville.nom;
+      const lignes = [];
+      let atk = 0, garde = 0, envoye = {};
       for (const k in M.UNITES) {
         const U = M.infoUnite(moi, k);
         if (envoi[k] > moi.unites[k]) envoi[k] = moi.unites[k];
-        const n = envoi[k] || 0; atk += n * U.atk;
+        const n = envoi[k] || 0; atk += n * U.atk; if (n) envoye[k] = n;
         garde += (moi.unites[k] - n) * U.def;
         if (!moi.unites[k]) continue;
-        h += `<div class="ligne"><div class="ico">${U.emoji}</div><div class="txt"><b>${U.nom}</b> <span class="niv">${n} / ${moi.unites[k]}</span><small>⚔️ ${U.atk} chacun</small></div>
-          <div class="btns"><button data-act="envoi" data-unite="${k}" data-n="rien">0</button><button data-act="envoi" data-unite="${k}" data-n="-1">−</button><button data-act="envoi" data-unite="${k}" data-n="1">+</button><button data-act="envoi" data-unite="${k}" data-n="tout">Tout</button></div></div>`;
+        lignes.push(`<div class="ligne"><div class="ico">${U.emoji}</div><div class="txt"><b>${U.nom}</b> <span class="niv">${n} / ${moi.unites[k]}</span><small>⚔️ ${U.atk} · 🛡️ ${U.def}</small></div>
+          <div class="btns"><button data-act="envoi" data-unite="${k}" data-n="rien">0</button><button data-act="envoi" data-unite="${k}" data-n="-1">−</button><button data-act="envoi" data-unite="${k}" data-n="1">+</button><button data-act="envoi" data-unite="${k}" data-n="tout">Tout</button></div></div>`);
       }
       garde *= 1 + 0.1 * moi.bat.commissariat + 0.15 * moi.bat.barricades;
-      const brut = atk, ideo = cible.camp !== moi.camp;
-      if (ideo) atk *= M.BONUS_IDEOLOGIE;
-      const defCible = M.puissanceDef(cible);
-      const chance = atk > defCible * 1.15 ? '🟢 Bonnes chances' : atk > defCible * 0.9 ? '🟡 Ça se joue à pile ou face' : '🔴 Tu vas te faire repousser';
-      h += `</div><div class="choix"><button data-act="toutes" data-n="tout">Toute l’armée</button><button data-act="toutes" data-n="rien">Personne</button></div>
-        <p class="bilan">Ton attaque : <b>⚔️ ${fmt(atk)}</b>${ideo && brut ? ` <small class="inline">(dont +20 % : ${esc(cible.ville.nom)} est de ${M.campDe(cible).nom.toLowerCase()} !)</small>` : ''} contre leur défense ≈ <b>🛡️ ${fmt(arrondir(defCible))}</b> — ${atk ? chance : '…'}<br>
-        <small>Il te restera 🛡️ ${fmt(garde)} pour défendre ${esc(moi.ville.nom)}. Trajet : ${Math.round(M.dureeTrajet(moi.ville, cible.ville))} s.</small></p>
-        <button class="gros rouge" data-act="attaquer" ${!atk || t < etat.treve ? 'disabled' : ''}>⚔️ À l’assaut de ${esc(cible.ville.nom)} !</button>`;
-    } else if (autres.length) h += '<p class="petit">Touche une ville ci-dessus ou sur la carte.</p>';
+      if (cible) h += `<button class="secondaire" data-act="voir" data-id="${esc(cible.id)}">👀 Voir la ville de ${esc(cible.nom)}</button>`;
+      h += `<h3>${com ? '🚩 Partir en campagne à' : '⚔️ Troupes à envoyer sur'} ${esc(nomC)}</h3><div class="liste">${lignes.join('') || '<p class="petit">Tu n’as aucune troupe : recrute dans l’onglet 👮 Forces.</p>'}</div>
+        <div class="choix"><button data-act="toutes" data-n="tout">Toute l’armée</button><button data-act="toutes" data-n="rien">Personne</button></div>`;
+      const trajet = Math.round(M.dureeTrajet(moi.ville, com || cible.ville));
+      if (com) {
+        const gar = M.campGarnison(etat, com), ennemi = gar && gar !== moi.camp;
+        const dg = ennemi ? M.defGarnison(etat, com) * 1.1 : 0;
+        const vit = M.vitesseInf(M.pression(envoye), pc && pc.nom === com.nom);
+        const chance = !ennemi ? '' : atk > dg * 1.15 ? ' — 🟢 tu devrais les chasser' : atk > dg * 0.9 ? ' — 🟡 bataille serrée' : ' — 🔴 tu vas te faire repousser';
+        const reste = moi.camp === 'gauche' ? (com.inf + M.SEUIL_PRISE) : (M.SEUIL_PRISE - com.inf);
+        h += `<p class="bilan">${ennemi ? `⚔️ Le camp d’en face tient la place : ta force <b>${fmt(atk)}</b> contre leur garnison ≈ <b>🛡️ ${fmt(arrondir(dg))}</b>${chance}<br>` : ''}
+          ${nbEnvoi(envoye) ? `🚩 Une fois sur place : <b>+${vit.toFixed(1)} %/s</b> pour ton camp pendant ${M.DUREE_GARNISON} s${reste > 0 ? ` (il faut ${Math.ceil(reste)} % pour la faire basculer)` : ' (elle est déjà à toi : tu la renforces)'}.` : 'Choisis qui envoyer.'}<br>
+          <small>Il te restera 🛡️ ${fmt(garde)} pour défendre ${esc(moi.ville.nom)}${garde < M.forceManif(etat, moi) ? ' <b class="neg">⚠️ pas assez si une manif arrive !</b>' : ''}. Trajet : ${trajet} s.</small></p>
+          <button class="gros bleu-camp ${moi.camp}" data-act="attaquer" ${!nbEnvoi(envoye) ? 'disabled' : ''}>🚩 En campagne à ${esc(com.nom)} !</button>`;
+      } else {
+        const brut = atk, ideo = cible.camp !== moi.camp;
+        if (ideo) atk *= M.BONUS_IDEOLOGIE;
+        const defCible = M.puissanceDef(cible);
+        const chance = atk > defCible * 1.15 ? '🟢 Bonnes chances' : atk > defCible * 0.9 ? '🟡 Ça se joue à pile ou face' : '🔴 Tu vas te faire repousser';
+        h += `<p class="bilan">Ton attaque : <b>⚔️ ${fmt(atk)}</b>${ideo && brut ? ` <small class="inline">(dont +20 % : ${esc(cible.ville.nom)} est de ${M.campDe(cible).nom.toLowerCase()} !)</small>` : ''} contre leur défense ≈ <b>🛡️ ${fmt(arrondir(defCible))}</b> — ${atk ? chance : '…'}<br>
+          <small>Il te restera 🛡️ ${fmt(garde)} pour défendre ${esc(moi.ville.nom)}. Trajet : ${trajet} s.</small></p>
+          <button class="gros rouge" data-act="attaquer" ${!atk || t < etat.treve ? 'disabled' : ''}>⚔️ À l’assaut de ${esc(cible.ville.nom)} !</button>`;
+      }
+    } else h += '<p class="petit">👆 Touche une commune ou une ville (ici ou sur la carte 🗺️ Région).</p>';
     $('#o-attaque').innerHTML = h;
   }
+  const nbEnvoi = u => Object.values(u).reduce((a, b) => a + b, 0);
   // ---------- Onglet Alliés ----------
   function rendreAllies(moi) {
     const al = M.allianceDe(etat, monId), C = M.campDe(moi);
@@ -744,11 +835,12 @@
         if (l.id <= dernierIdVu) continue;
         const pourMoi = l.pour === monId || (!l.pour && l.txt.includes(moi.ville.nom) && !l.txt.startsWith('✅') && !l.txt.startsWith('🔥'));
         if (pourMoi) toast(l.txt, /^(🔥|💸)/.test(l.txt) || (l.txt.startsWith('🏴') && l.txt.includes('pris ' + moi.ville.nom)));
+        else if (!l.pour && (/^(🔥 POINT CHAUD|🏆)/.test(l.txt) || (/^(🚩|⚔️ Bataille|🛡️ Bataille)/.test(l.txt) && l.txt.includes(moi.nom)))) toast(l.txt, false, true);
       }
     }
     dernierIdVu = maxId;
     if (onglet !== 'journal') return;
-    const tous = [...lignes.map(l => ({ t: l.t, id: l.id || 0, h: `<p>${esc(l.txt)}</p>` })), ...etat.chat.filter(c => !c.pour || c.pour.includes(monId)).map(c => ({ t: c.t, id: c.id || 0, h: `<p class="chat${c.pour ? ' secret' : ''}"><b style="color:${c.couleur}">${c.pour ? '🤝 ' : ''}${esc(c.de)} :</b> ${esc(c.txt)}</p>` }))];
+    const tous = [...lignes.map(l => ({ t: l.t, id: l.id || 0, h: `<p>${esc(l.txt)}</p>` })), ...etat.chat.filter(c => !c.pour || c.pour.includes(monId)).map(c => ({ t: c.t, id: c.id || 0, h: `<p class="chat${c.pour ? ' secret' : ''}${c.camp ? ' camp-' + c.camp : ''}"><b style="color:${c.couleur}">${c.camp ? '🚩 ' : c.pour ? '🤝 ' : ''}${esc(c.de)} :</b> ${esc(c.txt)}</p>` }))];
     tous.sort((a, b) => b.t - a.t || b.id - a.id);
     const el = $('#journal');
     el.innerHTML = tous.slice(0, 80).map(x => `<div><span class="heure">${Math.floor(x.t / 60)}:${String(x.t % 60).padStart(2, '0')}</span>${x.h}</div>`).join('');
@@ -756,9 +848,9 @@
   }
 
   // ---------- Petits messages ----------
-  function toast(txt, mauvais) {
+  function toast(txt, mauvais, front) {
     const d = document.createElement('div');
-    d.className = 'toast' + (mauvais ? ' mauvais' : '');
+    d.className = 'toast' + (mauvais ? ' mauvais' : '') + (front ? ' front' : '');
     d.textContent = txt;
     $('#toasts').appendChild(d);
     setTimeout(() => d.classList.add('part'), 3800);
