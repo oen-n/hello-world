@@ -76,7 +76,7 @@
     },
   };
 
-  const SYSTEME = `Tu es le « maître du jeu » de Monsieur le Maire, un jeu satirique entre copains (des ados et jeunes adultes) qui se joue dans les Pays de la Loire.
+  const SYSTEME = `Tu es le « maître du jeu » de Monsieur le Maire, un jeu satirique entre copains (des ados et jeunes adultes) qui se joue sur la carte de France.
 Chaque joueur est maire d'une ville de gauche ou de droite. On construit des bâtiments sur une grille, on lève des impôts, on recrute des troupes (police/armée à droite ; militants/syndicats à gauche), on repousse les manifs du camp d'en face et on pille les villes des potes.
 
 Un joueur te demande d'ajouter quelque chose au jeu. Ton travail : inventer la nouveauté qui correspond le mieux, avec des chiffres ÉQUILIBRÉS, et l'annoncer avec humour.
@@ -160,7 +160,7 @@ Un joueur te demande d'ajouter quelque chose au jeu. Ton travail : inventer la n
     if (/manif|gr[eè]ve|attaque de|invasion/.test(bas)) return { ...vide, reponse: `📢 Nouvelle manif ajoutée : « ${nom} » !`, menaces: [{ texte: nom, camp: 'tous' }] };
     if (/pluie|orage|neige|canicule|temp[eê]te|inondation|f[eê]te|loto|subvention|cadeau|bonus/.test(bas)) {
       const bon = /f[eê]te|loto|subvention|cadeau|bonus/.test(bas);
-      return { ...vide, reponse: `🎲 ${nom} sur toute la région !`, evenements: [{ titre: nom, cible: 'tous', effets: { argent: bon ? 400 : -200, humeur: bon ? 6 : -5, habitants: 0 } }] };
+      return { ...vide, reponse: `🎲 ${nom} dans toute la France !`, evenements: [{ titre: nom, cible: 'tous', effets: { argent: bon ? 400 : -200, humeur: bon ? 6 : -5, habitants: 0 } }] };
     }
     const u = DICO_UNITES.find(([re]) => re.test(bas));
     if (u || /soldat|agent|policier|troupe|milice|commando|guerrier|militant|combattant|brigade/.test(bas)) {

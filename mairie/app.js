@@ -21,7 +21,7 @@
   let hote = null, client = null, estHote = false;
   let onglet = 'ville';
   let cibleAttaque = null;
-  let vue = 'ville', idVu = null, outil = null; // vue « Ma ville » (isométrique) ou carte de la région
+  let vue = 'ville', idVu = null, outil = null; // vue « Ma ville » (isométrique) ou carte de France
   const envoi = {};           // troupes choisies pour l'attaque
   let dernierChat = 0;
 
@@ -59,6 +59,15 @@
   const nomCamp = k => k === 'gauche' ? '🌹 Gauche' : '🔵 Droite';
   const avatar = (id, taille = 22) => photos[id] ? `<img class="avatar" src="${photos[id]}" width="${taille}" height="${taille}" alt="">` : '';
 
+  // ---------- Saison : fin à la présidentielle ----------
+  function compteARebours(fin) {
+    const ms = Math.max(0, fin - Date.now()), j = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60;
+    return j >= 1 ? `J-${j} 🗳️` : `${h}h${String(m).padStart(2, '0')} 🗳️`;
+  }
+  const saison = M.saisonActuelle();
+  $('#saison').innerHTML = `🗳️ <b>Saison ${esc(saison.nom.replace('Présidentielle ', ''))}</b> : tout s’arrête et repart à zéro au <b>second tour de la présidentielle</b> (${esc(saison.date)}). <b>Encore ${Math.ceil((saison.fin - Date.now()) / 864e5)} jours</b> pour faire gagner ton camp !`;
+  $('#f-duree option[value="saison"]').textContent = `🗳️ Jusqu’à la présidentielle (${saison.date})`;
+
   // ================= ACCUEIL =================
   const fVille = $('#f-ville');
   [...M.VILLES].sort((a, b) => a.nom.localeCompare(b.nom)).forEach(v => fVille.add(new Option(v.nom, v.nom)));
@@ -85,10 +94,10 @@
   // Mini-carte pour placer sa ville
   const ptsGeo = l => l.map(([a, b]) => M.proj(a, b).map(n => n.toFixed(1)).join(',')).join(' ');
   function dessinerMini() {
-    let h = `<polygon points="${ptsGeo(M.GEO.REGION)}" class="terre" stroke="#7d8a5a" stroke-width="4"/><polygon points="${ptsGeo(M.GEO.NOIRMOUTIER)}" class="terre"/><polygon points="${ptsGeo(M.GEO.YEU)}" class="terre"/>
-      <polyline points="${ptsGeo(M.GEO.LOIRE)}" fill="none" stroke="#7fb9e0" stroke-width="8"/>`;
+    let h = `<polygon points="${ptsGeo(M.GEO.FRANCE)}" class="terre" stroke="#7d8a5a" stroke-width="4"/><polygon points="${ptsGeo(M.GEO.CORSE)}" class="terre" stroke="#7d8a5a" stroke-width="3"/>
+      ${M.GEO.FLEUVES.map(f => `<polyline points="${ptsGeo(f)}" fill="none" stroke="#7fb9e0" stroke-width="5"/>`).join('')}`;
     for (const v of M.VILLES) { const [x, y] = M.proj(v.lon, v.lat); h += `<circle cx="${x}" cy="${y}" r="6" class="commune"/>`; }
-    for (const [n, lo, la] of M.GEO.DEPTS) { const [x, y] = M.proj(lo, la); h += `<text x="${x}" y="${y}" font-size="26" font-weight="800" fill="#5f6f3a" opacity=".3" text-anchor="middle">${n}</text>`; }
+    for (const [n, lo, la] of M.GEO.REGIONS) { const [x, y] = M.proj(lo, la); h += `<text x="${x}" y="${y}" font-size="22" font-weight="800" fill="#5f6f3a" opacity=".3" text-anchor="middle">${n}</text>`; }
     if (choix.lon !== null) {
       const [x, y] = M.proj(choix.lon, choix.lat);
       const nom = $('#f-nomville').value.trim() || 'Ma ville';
@@ -99,7 +108,7 @@
   $('#mini-carte').addEventListener('click', e => {
     const m = $('#mini-carte').getScreenCTM().inverse();
     const [lon, lat] = M.projInverse(m.a * e.clientX + m.e, m.d * e.clientY + m.f);
-    if (!M.dansRegion(lon, lat)) { $('#accueil-msg').textContent = 'Ta ville doit être dans les Pays de la Loire (pas dans l’océan !).'; return; }
+    if (!M.dansRegion(lon, lat)) { $('#accueil-msg').textContent = 'Ta ville doit être en France (pas dans la mer !).'; return; }
     $('#accueil-msg').textContent = '';
     choix.lon = lon; choix.lat = lat; fVille.value = ''; dessinerMini();
   });
@@ -123,7 +132,11 @@
   const params = new URLSearchParams(location.search);
   if (params.get('code')) { choisirMode('rejoindre'); $('#f-code').value = params.get('code').toUpperCase(); }
   const sauvegarde = (() => { try { return JSON.parse(store.get('mlm-partie')); } catch (e) { return null; } })();
-  if (sauvegarde && sauvegarde.s && !sauvegarde.s.fini) {
+  if (sauvegarde && sauvegarde.s && (!sauvegarde.s.finSaison || M.saisonFinie(sauvegarde.s))) {
+    // nouvelle saison (ou partie de l'ancienne carte) : on repart à zéro
+    store.del('mlm-partie');
+    $('#accueil-msg').textContent = sauvegarde.s.finSaison ? '🗳️ La présidentielle est passée : nouvelle saison, tout repart à zéro !' : '';
+  } else if (sauvegarde && sauvegarde.s && !sauvegarde.s.fini) {
     $('#b-reprendre').hidden = false;
     $('#b-reprendre').textContent = `♻️ Reprendre ma partie ${sauvegarde.s.code} (${Math.floor(sauvegarde.s.t / 60)} min jouées)`;
   }
@@ -153,7 +166,7 @@
 
   $('#b-creer').onclick = () => {
     const moi = infosJoueur(); if (!moi) return;
-    const s = M.nouvellePartie({ code: nouveauCode(), duree: +$('#f-duree').value });
+    const s = M.nouvellePartie({ code: nouveauCode(), duree: $('#f-duree').value === 'saison' ? 0 : +$('#f-duree').value });
     M.ajouterJoueur(s, moi);
     s.photos = {}; if (photoValide(moi.photo)) s.photos[moi.id] = moi.photo;
     const robots = ['Bernard', 'Josiane', 'Gérard', 'Monique', 'Patrick', 'Sylvie'];
@@ -306,7 +319,7 @@
   $('#b-code').onclick = async () => {
     const url = location.origin + location.pathname + '?code=' + etat.code + (R.LOCAL ? '&local' : '');
     const moi = etat.joueurs[monId];
-    const txt = `🌹🔵 Gauche contre Droite : viens m’aider à conquérir les Pays de la Loire dans « Monsieur le Maire » !${moi ? ` Je joue ${moi.camp === 'gauche' ? 'à gauche 🌹' : 'à droite 🔵'}.` : ''} Code de la partie : ${etat.code}\n${url}`;
+    const txt = `🌹🔵 Gauche contre Droite : viens m’aider à conquérir la France dans « Monsieur le Maire » !${moi ? ` Je joue ${moi.camp === 'gauche' ? 'à gauche 🌹' : 'à droite 🔵'}.` : ''} Code de la partie : ${etat.code}\n${url}`;
     try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { return; }
     try { await navigator.clipboard.writeText(txt); toast('Lien copié ! Envoie-le à tes potes.'); }
     catch (e) { prompt('Copie ce message pour tes potes :', txt); }
@@ -369,8 +382,8 @@
     }
   });
 
-  // ---------- Carte des Pays de la Loire ----------
-  const { REGION, NOIRMOUTIER, YEU, LOIRE, DEPTS } = M.GEO, MAYENNE_R = M.GEO.MAYENNE, SARTHE_R = M.GEO.SARTHE;
+  // ---------- Carte de France ----------
+  const { FRANCE, CORSE, FLEUVES, REGIONS } = M.GEO;
   const proj = M.proj;
   const P = v => proj(v.lon, v.lat);
   const VB0 = { x: 0, y: 0, w: 1020, h: 990 };
@@ -382,10 +395,12 @@
     svg.innerHTML = `<defs><linearGradient id="mer" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#bfe1f5"/><stop offset="1" stop-color="#8fc6e8"/></linearGradient>
       <pattern id="champs" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="#e7efcf"/><path d="M0 20h40M20 0v40" stroke="#dce7bd" stroke-width="1"/><circle cx="8" cy="9" r="2.5" fill="#c9dba0"/><circle cx="31" cy="30" r="3" fill="#c9dba0"/></pattern></defs>
       <rect x="-2000" y="-2000" width="5000" height="5000" fill="url(#mer)"/>
-      <polygon points="${pts(REGION)}" class="terre"/><polygon points="${pts(NOIRMOUTIER)}" class="terre"/><polygon points="${pts(YEU)}" class="terre"/>
-      <polyline points="${pts(LOIRE)}" class="fleuve large"/><polyline points="${pts(MAYENNE_R)}" class="fleuve"/><polyline points="${pts(SARTHE_R)}" class="fleuve"/>
-      ${DEPTS.map(([n, lo, la]) => { const [x, y] = proj(lo, la); return `<text x="${x}" y="${y}" class="dept">${n}</text>`; }).join('')}
-      <text x="${proj(-2.45, 46.55)[0]}" y="${proj(-2.45, 46.55)[1]}" class="ocean">Océan Atlantique</text>
+      <polygon points="${pts(FRANCE)}" class="terre"/><polygon points="${pts(CORSE)}" class="terre"/>
+      ${FLEUVES.map((f, i) => `<polyline points="${pts(f)}" class="fleuve${i === 0 ? ' large' : ''}"/>`).join('')}
+      ${REGIONS.map(([n, lo, la]) => { const [x, y] = proj(lo, la); return `<text x="${x}" y="${y}" class="dept">${n}</text>`; }).join('')}
+      <text x="${proj(-4.6, 45.6)[0]}" y="${proj(-4.6, 45.6)[1]}" class="ocean">Océan Atlantique</text>
+      <text x="${proj(5.2, 42.3)[0]}" y="${proj(5.2, 42.3)[1]}" class="ocean">Méditerranée</text>
+      <text x="${proj(-0.6, 50.3)[0]}" y="${proj(-0.6, 50.3)[1]}" class="ocean">Manche</text>
       <defs id="c-photos"></defs><g id="c-liens"></g><g id="c-communes"></g><g id="c-villes"></g><g id="c-convois"></g>`;
     calqueVilles = svg.querySelector('#c-villes'); calqueCommunes = svg.querySelector('#c-communes'); calqueConvois = svg.querySelector('#c-convois');
     window.Foule.init(svg, $('#foule'), proj);
@@ -552,7 +567,7 @@
       if (vue === 'ville') window.Ville.frame(etat, t, etat.joueurs[idVu] ? idVu : monId, outil, monId);
       else window.Foule.frame(etat, t, monId);
       const r = Math.max(0, etat.duree ? etat.duree - t : 0);
-      $('#h-temps').textContent = etat.duree ? `${Math.floor(r / 60)}:${String(Math.floor(r % 60)).padStart(2, '0')}` : '∞';
+      $('#h-temps').textContent = etat.duree ? `${Math.floor(r / 60)}:${String(Math.floor(r % 60)).padStart(2, '0')}` : etat.finSaison ? compteARebours(etat.finSaison) : '∞';
     }
     requestAnimationFrame(animer);
   }
@@ -621,7 +636,7 @@
       $('#fin-camp').className = 'fin-camp ' + v;
       $('#fin-camp').innerHTML = `<div class="gros-titre">${v === 'gauche' ? '🌹 LA GAUCHE GAGNE !' : '🔵 LA DROITE GAGNE !'}</div><p>${sc[v].total} à ${sc[v === 'gauche' ? 'droite' : 'gauche'].total} · ${sc[v].communes} communes · 🏆 ${sc[v].trophees} trophée(s)</p><p class="verdict">${gagne ? '🎉 Ton camp a gagné, bravo !' : '😤 Ton camp a perdu… revanche ?'}</p>`;
       $('#fin-partager').onclick = async () => {
-        const txt = `${v === 'gauche' ? '🌹 La GAUCHE' : '🔵 La DROITE'} a gagné la bataille des Pays de la Loire ${sc[v].total} à ${sc[v === 'gauche' ? 'droite' : 'gauche'].total} dans « Monsieur le Maire » ! Meilleur maire : ${M.classement(etat)[0].nom}. Revanche ? ${location.origin + location.pathname}`;
+        const txt = `${v === 'gauche' ? '🌹 La GAUCHE' : '🔵 La DROITE'} a gagné la bataille de France ${sc[v].total} à ${sc[v === 'gauche' ? 'droite' : 'gauche'].total} dans « Monsieur le Maire » ! Meilleur maire : ${M.classement(etat)[0].nom}. Revanche ? ${location.origin + location.pathname}`;
         try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { return; }
         try { await navigator.clipboard.writeText(txt); toast('Résultat copié !'); } catch (e) { prompt('Copie le résultat :', txt); }
       };
@@ -749,7 +764,7 @@
           <small>Il te restera 🛡️ ${fmt(garde)} pour défendre ${esc(moi.ville.nom)}. Trajet : ${trajet} s.</small></p>
           <button class="gros rouge" data-act="attaquer" ${!atk || t < etat.treve ? 'disabled' : ''}>⚔️ À l’assaut de ${esc(cible.ville.nom)} !</button>`;
       }
-    } else h += '<p class="petit">👆 Touche une commune ou une ville (ici ou sur la carte 🗺️ Région).</p>';
+    } else h += '<p class="petit">👆 Touche une commune ou une ville (ici ou sur la carte 🗺️ France).</p>';
     $('#o-attaque').innerHTML = h;
   }
   const nbEnvoi = u => Object.values(u).reduce((a, b) => a + b, 0);

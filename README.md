@@ -100,9 +100,10 @@ Nouvelle appli : ajouter une ligne dans `APPLIS` (`reseaux.js`).
 
 Jeu entre potes, en ligne : `https://oen-n.github.io/hello-world/mairie/`
 
-**Le principe : deux équipes, la gauche 🌹 et la droite 🔵, se battent pour les Pays de la Loire.** À la fin du mandat, le camp qui tient le plus de territoire gagne.
+**Le principe : deux équipes, la gauche 🌹 et la droite 🔵, se battent pour la France.** À la fin du mandat, le camp qui tient le plus de territoire gagne.
 
-- **🚩 Le front** : chaque commune de la région (Nantes, Angers, Le Mans, Laval, Cholet…) est à conquérir. On y envoie des troupes en campagne (onglet ⚔️ Front ou en touchant la commune sur la carte) : tant qu'elles y restent (30 s), la commune penche vers leur camp, jusqu'à basculer. Si l'autre camp tient déjà la place : **bataille** ;
+- **🗳️ Saisons** : par défaut une partie dure jusqu'à la prochaine présidentielle (second tour le 2 mai 2027, à 20 h). Ce soir-là la saison se termine, le camp vainqueur est annoncé et tout repart à zéro (les sauvegardes de l'ancienne saison sont effacées). La partie vit chez l'hôte : elle avance quand sa page est ouverte et reprend avec « Reprendre ma partie » ;
+- **🚩 Le front** : 84 villes de France (Paris, Marseille, Lyon, Lille, Bordeaux, Ajaccio…) sont à conquérir. On y envoie des troupes en campagne (onglet ⚔️ Front ou en touchant la commune sur la carte) : tant qu'elles y restent (30 s), la commune penche vers leur camp, jusqu'à basculer. Si l'autre camp tient déjà la place : **bataille** ;
 - une **jauge Gauche / Droite** en haut de l'écran montre qui gagne en direct (communes + 2 par ville de joueur + 3 par trophée) ;
 - **🔥 points chauds** réguliers (élection anticipée, grand débat, finale de foot…) : le camp qui tient la commune au bout de 90 s gagne un trophée et 400 € pour chacun de ses maires ;
 - chaque commune tenue donne **+3 % d'impôts à tous les maires du camp** : on joue vraiment en équipe ;
@@ -111,11 +112,11 @@ Jeu entre potes, en ligne : `https://oen-n.github.io/hello-world/mairie/`
 
 Et autour :
 
-- Chacun crée sa ville dans les Pays de la Loire : son nom, **sa photo** (affichée sur la carte, en affiche géante sur la mairie et dans le classement), l'endroit sur la carte (ou une vraie commune), sa couleur, son emblème ;
+- Chacun crée sa ville n'importe où en France : son nom, **sa photo** (affichée sur la carte, en affiche géante sur la mairie et dans le classement), l'endroit sur la carte (ou une vraie commune), sa couleur, son emblème ;
 - chacun choisit son camp : **gauche** (militants, syndicats, étudiants, black bloc, camion sono, montgolfière) ou **droite** (police, CRS, gendarmes, armée, blindés, Rafale) ;
 - chaque camp se fait attaquer par celui d'en face (gauchos d'un côté ; préfet, identitaires, promoteurs de l'autre), et attaquer le camp adverse donne +20 % ;
 - **vue « Ma ville »** en 3D isométrique style pixel : on démarre avec une mairie, un commissariat et deux routes, puis on construit soi-même routes, logements, parcs, caserne… case par case, avec habitants, voitures et forces de l'ordre qui circulent, et les manifs / attaques qui débarquent dans la ville ;
-- la carte de la région est remplie de petits bonhommes animés : habitants, policiers, CRS, soldats, blindés, manifestants avec pancartes, colonnes de troupes en marche (zoom avec la molette ou ＋／－) ;
+- la carte de France est remplie de petits bonhommes animés : habitants, policiers, CRS, soldats, blindés, manifestants avec pancartes, colonnes de troupes en marche (zoom avec la molette ou ＋／－) ;
 - après 3 minutes de trêve, on peut envoyer ses troupes piller les villes des autres ;
 - **🤖 l'IA du jeu** : dans l'onglet « 🤖 Infos » (ou « @ia … » dans le chat), chacun demande ce qu'il veut — un hôpital, des pompiers, une manif de licornes, une canicule… — et ça s'ajoute au jeu pour tout le monde (bâtiment à construire, troupe à recruter, événement, nouvelle manif). Les chiffres sont bornés par le moteur pour garder la partie équilibrée ;
 - **🤝 alliances** entre villes du même camp (onglet Alliés, 4 villes max) : pas d'attaque entre alliés, renforts automatiques (20 % de la défense de chaque allié) quand l'un d'eux se fait attaquer ou manifester dessus, dons d'argent, chat secret, nom d'alliance et score d'alliance ;

@@ -44,7 +44,7 @@
   const garnisons = new Map();  // commune -> troupes en campagne qui tractent sur la place
   let dernierId = null, dernierT = performance.now();
 
-  function rayon(j) { return 26 + Math.sqrt(j.pop) / 4; }
+  function rayon(j) { return 18 + Math.sqrt(j.pop) / 5; }
 
   function init(svgEl, canvasEl, projection) {
     svg = svgEl; canvas = canvasEl; ctx = canvas.getContext('2d'); proj = projection;

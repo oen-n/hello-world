@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Monsieur le Maire – Gauche contre Droite (Pays de la Loire)</title>
+<title>Monsieur le Maire – Gauche contre Droite (France)</title>
 <meta name="description" content="Jeu entre potes : gère ta commune, protège-la des manifs avec flics et armée, et attaque les villes de tes amis.">
 <meta name="theme-color" content="#002395">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏛️</text></svg>">
@@ -16,9 +16,10 @@
   <div class="drapeau"><span></span><span></span><span></span></div>
   <h1>🏛️ Monsieur le Maire</h1>
   <p class="sous-titre">🌹 Gauche contre Droite 🔵</p>
-  <p class="pitch">Choisis ton camp, crée ta ville et <b>conquiers les Pays de la Loire avec ton équipe</b>.
+  <p class="pitch">Choisis ton camp, crée ta ville et <b>conquiers la France avec ton équipe</b>.
     Envoie tes troupes faire campagne dans les communes, gagne les points chauds, chasse le camp d’en face… À la fin, <b>le camp qui tient le plus de territoire gagne</b>&nbsp;!</p>
 
+  <p id="saison" class="saison"></p>
   <div class="carte-form">
     <label>Ton nom de maire
       <input id="f-nom" maxlength="20" placeholder="Ex. : Jean-Michel" autocomplete="nickname">
@@ -68,11 +69,11 @@
     <div id="mode-creer">
       <label>Durée du mandat
         <select id="f-duree">
+          <option value="saison" selected>🗳️ Jusqu’à la présidentielle</option>
           <option value="900">15 minutes</option>
-          <option value="1800" selected>30 minutes</option>
+          <option value="1800">30 minutes</option>
           <option value="2700">45 minutes</option>
           <option value="3600">1 heure</option>
-          <option value="0">Sans fin</option>
         </select>
       </label>
       <label>Maires robots (si vous êtes peu)
@@ -102,7 +103,7 @@
   <details class="regles">
     <summary>📜 Les règles</summary>
     <ul>
-      <li>🎯 <b>Le but</b> : faire gagner ton camp. Chaque commune de la région peut basculer à gauche 🌹 ou à droite 🔵. Envoie tes troupes faire campagne (onglet ⚔️ Front) : tant qu’elles y restent, la commune penche de ton côté. Si le camp d’en face y est déjà, <b>bataille</b>&nbsp;!</li>
+      <li>🎯 <b>Le but</b> : faire gagner ton camp. Chaque ville de France peut basculer à gauche 🌹 ou à droite 🔵. Envoie tes troupes faire campagne (onglet ⚔️ Front) : tant qu’elles y restent, la commune penche de ton côté. Si le camp d’en face y est déjà, <b>bataille</b>&nbsp;!</li>
       <li>🔥 Régulièrement, un <b>point chaud</b> (élection, grand débat, finale de foot…) : le camp qui tient la commune au bout de 90 s gagne un trophée et de l’argent pour tous ses maires.</li>
       <li>📊 Score du camp = communes tenues + 2 par ville de joueur + 3 par trophée. Chaque commune tenue donne aussi +3 % d’impôts à tous les maires du camp.</li>
       <li>💶 Ta ville rapporte des <b>impôts</b> en continu. Impôts hauts = plus d’argent mais habitants de mauvaise humeur.</li>
@@ -114,6 +115,7 @@
       <li>🛡️ Une ville pillée est protégée 90 secondes.</li>
       <li>🤝 <b>Alliances</b> (onglet Alliés) : entre villes du même camp, jusqu’à 4. Pas d’attaque entre alliés, renforts automatiques quand l’un d’eux est attaqué, dons d’argent et chat secret.</li>
       <li>🤖 <b>L’IA du jeu</b> : dans l’onglet « 🤖 Infos » (ou en écrivant « @ia … » dans le chat), demandez-lui d’ajouter ce que vous voulez — un bâtiment, une troupe, un événement, une nouvelle manif — et ça apparaît dans le jeu pour tout le monde.</li>
+      <li>🗳️ <b>Saisons</b> : une partie peut durer jusqu’à la prochaine <b>présidentielle</b>. Le soir du second tour, la saison se termine et tout repart à zéro.</li>
       <li>🏆 À la fin du mandat, <b>le camp avec le plus de territoire gagne</b>. Le meilleur maire de la partie est aussi désigné (habitants, bâtiments, communes conquises, batailles, butin).</li>
     </ul>
   </details>
@@ -133,19 +135,19 @@
     <button id="b-code" class="code" title="Partager le code">Code <b id="h-code">—</b> 📤</button>
   </header>
 
-  <button id="front" title="Le front : qui tient la région ?"></button>
+  <button id="front" title="Le front : qui tient la France ?"></button>
   <div id="alerte" hidden></div>
   <div id="connexion" hidden>Connexion perdue avec l’hôte… reconnexion en cours</div>
 
   <main>
     <div id="carte-zone">
-      <svg id="carte" viewBox="0 0 1020 990" aria-label="Carte des Pays de la Loire"></svg>
+      <svg id="carte" viewBox="0 0 1020 990" aria-label="Carte de France"></svg>
       <canvas id="foule"></canvas>
       <canvas id="vue-ville" hidden></canvas>
       <div id="outils" hidden></div>
       <div id="zoom">
         <button id="z-ville" title="Voir ma ville">🏙️ Ma ville</button>
-        <button id="z-region" title="Voir toute la région">🗺️ Région</button>
+        <button id="z-region" title="Voir toute la France">🗺️ France</button>
         <button id="z-plus" title="Zoomer">＋</button>
         <button id="z-moins" title="Dézoomer">－</button>
       </div>

@@ -268,3 +268,4 @@ button.bleu-camp.droite { background: #1d4ed8; }
 .fin-camp .gros-titre { font-size: 1.7rem; font-weight: 900; letter-spacing: .5px; }
 .fin-camp p { margin: 6px 0 0; }
 .fin-camp .verdict { font-weight: 700; font-size: 1.05rem; }
+.saison { max-width: 560px; margin: 0 auto 14px; padding: 10px 14px; border-radius: 12px; background: linear-gradient(90deg, #ffe4e8, #fff 50%, #e0e8ff); border: 2px solid #1d2433; font-size: .92rem; text-align: center; }
