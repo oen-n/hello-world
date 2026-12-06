@@ -1,0 +1,68 @@
+{
+  "rules": {
+    "saisons": {
+      "$saison": {
+        ".read": "auth != null",
+        "joueurs": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['pseudo', 'camp', 'ville']) && newData.child('pseudo').isString() && newData.child('pseudo').val().length <= 20 && (newData.child('camp').val() === 'gauche' || newData.child('camp').val() === 'droite') && newData.child('ville').isString() && newData.child('ville').val().length <= 40"
+          }
+        },
+        "votes": {
+          "$type": {
+            "$cle": {
+              "$uid": {
+                ".write": "auth != null && auth.uid === $uid",
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              }
+            }
+          }
+        },
+        "candidats": {
+          "$type": {
+            "$cle": {
+              "$uid": {
+                ".write": "auth != null && auth.uid === $uid",
+                ".validate": "newData.hasChildren(['depuis']) && (!newData.child('programme').exists() || newData.child('programme').val().length <= 80)"
+              }
+            }
+          }
+        },
+        "commerces": {
+          "$ville": {
+            "$uid": {
+              ".write": "auth != null && (auth.uid === $uid || (data.exists() && newData.exists() && newData.child('par').val() === auth.uid && newData.child('type').val() === data.child('type').val() && newData.child('nom').val() === data.child('nom').val()))",
+              ".validate": "newData.hasChildren(['type', 'statut']) && newData.child('nom').val().length <= 30"
+            }
+          }
+        },
+        "villes": {
+          "$ville": {
+            ".write": "auth != null && newData.child('par').val() === auth.uid",
+            ".validate": "newData.child('slogan').isString() && newData.child('slogan').val().length <= 80"
+          }
+        },
+        "annonces": {
+          "$camp": {
+            ".write": "auth != null && newData.child('par').val() === auth.uid",
+            ".validate": "newData.child('txt').isString() && newData.child('txt').val().length <= 140"
+          }
+        },
+        "chat": {
+          "$type": {
+            "$cle": {
+              "$msg": {
+                ".write": "auth != null && !data.exists() && newData.child('de').val() === auth.uid",
+                ".validate": "newData.child('txt').isString() && newData.child('txt').val().length <= 200"
+              }
+            }
+          }
+        },
+        "soutiens": {
+          ".write": "auth != null && auth.uid === 'TON_IDENTIFIANT_ADMIN'"
+        }
+      }
+    }
+  }
+}
