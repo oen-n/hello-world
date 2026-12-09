@@ -1,0 +1,710 @@
+// Relevé de chantier : prise de cotes au laser, photos, vidéos et notes rangées par pièce,
+// export DXF (logiciels de plan), PDF et CSV. Tout reste sur l'appareil (IndexedDB).
+{
+'use strict';
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const hhmm = (t) => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const dateFr = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+
+// Mesures : stockées en mètres. On accepte « 2,345 », « 2.345 », « 2.345 m », « 234,5 cm », « 2345 mm ».
+function num(v) {
+  let s = String(v ?? '').trim().toLowerCase().replace(/\s/g, '');
+  if (!s) return null;
+  let f = 1;
+  if (s.endsWith('mm')) { f = 0.001; s = s.slice(0, -2); }
+  else if (s.endsWith('cm')) { f = 0.01; s = s.slice(0, -2); }
+  else if (s.endsWith('m')) s = s.slice(0, -1);
+  const n = parseFloat(s.replace(',', '.'));
+  return Number.isFinite(n) ? Math.round(n * f * 1000) / 1000 : null;
+}
+const fmt = (n) => (n == null || n === '' ? '' : String(+(+n).toFixed(3)).replace('.', ','));
+const fmt2 = (n) => (+n).toFixed(2).replace('.', ',');
+
+const PRESETS = ['Entrée', 'Séjour', 'Cuisine', 'Chambre', 'Salle de bain', 'WC', 'Couloir', 'Bureau', 'Cellier', 'Buanderie', 'Garage', 'Combles', 'Extérieur'];
+const NIVEAUX = ['Sous-sol', 'RDC', 'R+1', 'R+2', 'R+3', 'Combles', 'Extérieur'];
+const TYPES = { P: 'Porte', F: 'Fenêtre', PF: 'Porte-fenêtre', B: 'Baie / passage', R: 'Radiateur', T: 'Tableau élec.', O: 'Autre' };
+const MURS = ['A', 'B', 'C', 'D'];
+const CK_PIECE = ['Les 4 murs et le plafond photographiés', 'Hauteur sous plafond mesurée', 'Toutes les ouvertures cotées (largeur, hauteur, allège)', 'Sens d\'ouverture des portes noté', 'Prises, interrupteurs, points lumineux', 'Chauffage (radiateurs, sol chauffant)', 'Arrivées et évacuations d\'eau', 'Ventilation (VMC, grilles)', 'État des murs, sol et plafond', 'Poutres, retombées, gaines, coffres'];
+const CK_CHANTIER = ['Accès, stationnement, livraison', 'Compteur et tableau électrique', 'Compteur d\'eau et vanne générale', 'Gaz (compteur, chaudière)', 'Murs porteurs repérés', 'Niveaux, marches, différences de hauteur', 'Façades, toiture, gouttières', 'Terrain, limites, mitoyenneté', 'Diagnostics (amiante, plomb) demandés', 'Contacts du client vérifiés'];
+
+// ---------- Stockage (IndexedDB) ----------
+const DB = (() => {
+  let p;
+  const open = () => p || (p = new Promise((res, rej) => {
+    const r = indexedDB.open('releve-chantier', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('media'); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  const tx = async (store, mode, fn) => {
+    const d = await open();
+    return new Promise((res, rej) => {
+      const t = d.transaction(store, mode), q = fn(t.objectStore(store));
+      t.oncomplete = () => res(q && q.result);
+      t.onerror = t.onabort = () => rej(t.error);
+    });
+  };
+  return {
+    get: (k) => tx('kv', 'readonly', (s) => s.get(k)),
+    set: (k, v) => tx('kv', 'readwrite', (s) => s.put(v, k)),
+    mget: (id) => tx('media', 'readonly', (s) => s.get(id)),
+    mput: (id, blob) => tx('media', 'readwrite', (s) => s.put(blob, id)),
+    mdel: (id) => tx('media', 'readwrite', (s) => s.delete(id)),
+  };
+})();
+
+let S = { v: 1, chantiers: [] };
+let saveTimer;
+function save() {
+  $('#save').textContent = '…';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try { await DB.set('state', S); $('#save').textContent = 'Enregistré ✓'; }
+    catch (e) { $('#save').textContent = '⚠ Non enregistré'; toast('Impossible d\'enregistrer : ' + e.message); }
+  }, 300);
+}
+
+const urls = new Map();
+async function mediaUrl(id) {
+  if (urls.has(id)) return urls.get(id);
+  const b = await DB.mget(id);
+  if (!b) return null;
+  const u = URL.createObjectURL(b);
+  urls.set(id, u);
+  return u;
+}
+
+function toast(msg, ms = 3200) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+// Fenêtre de dialogue (les alert/confirm natifs sont gênants sur tablette)
+function dialog(html, onOpen) {
+  $('#ovbody').innerHTML = html; $('#ov').hidden = false;
+  if (onOpen) onOpen($('#ovbody'));
+}
+function closeDialog() { $('#ov').hidden = true; $('#ovbody').innerHTML = ''; }
+function ask(msg, ok = 'Confirmer') {
+  return new Promise((res) => {
+    dialog(`<h2>${esc(msg)}</h2><div class="row"><button class="btn del" data-r="1">${esc(ok)}</button><button class="btn" data-r="0">Annuler</button></div>`, (b) => {
+      b.onclick = (e) => { const r = e.target.closest('[data-r]'); if (r) { closeDialog(); res(r.dataset.r === '1'); } };
+    });
+  });
+}
+$('#ov').addEventListener('click', (e) => { if (e.target.id === 'ov') closeDialog(); });
+
+// ---------- Navigation ----------
+let cur = { c: null, p: null };
+const ch = () => S.chantiers.find((c) => c.id === cur.c);
+const pc = () => ch()?.pieces.find((p) => p.id === cur.p);
+function go(c, p) { location.hash = c ? '#/' + c + (p ? '/' + p : '') : '#/'; }
+function route() {
+  const [, c, p] = location.hash.split('/');
+  cur = { c: c || null, p: p || null };
+  if (cur.c && !ch()) cur = { c: null, p: null };
+  if (cur.p && !pc()) cur.p = null;
+  stopRec(); stopDict();
+  render();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+$('#back').onclick = () => go(cur.p ? cur.c : null);
+
+function render() {
+  const c = ch(), p = pc();
+  $('#back').hidden = !c;
+  $('#crumb').textContent = p ? c.nom : c ? (c.adresse || 'Chantier') : 'Relevé de chantier';
+  $('#title').textContent = p ? p.nom : c ? c.nom : 'Mes chantiers';
+  document.title = (p ? p.nom + ' – ' : '') + (c ? c.nom + ' – ' : '') + 'Relevé de chantier';
+  $('#main').innerHTML = p ? vPiece(c, p) : c ? vChantier(c) : vHome();
+  hydrate();
+}
+
+// Les vignettes chargent leur fichier après l'affichage
+async function hydrate() {
+  for (const el of $$('[data-src]')) {
+    const u = await mediaUrl(el.dataset.src);
+    if (u) el.src = u;
+  }
+  for (const el of $$('.skw')) el.innerHTML = sketch(pc());
+}
+
+// ---------- Vues ----------
+function vHome() {
+  const list = S.chantiers.slice().sort((a, b) => b.maj - a.maj).map((c) => {
+    const todo = CK_CHANTIER.length - Object.values(c.checks || {}).filter(Boolean).length;
+    return `<button class="item" data-a="openC" data-id="${c.id}"><h3>${esc(c.nom)}</h3>
+      <p>${esc(c.adresse || 'Adresse à compléter')}${c.client ? ' · ' + esc(c.client) : ''}</p>
+      <div class="tags"><span class="tag">${c.pieces.length} pièce${c.pieces.length > 1 ? 's' : ''}</span>
+      <span class="tag">${c.medias.length} média${c.medias.length > 1 ? 's' : ''}</span>
+      <span class="tag ${todo ? 'todo' : 'ok'}">${todo ? todo + ' point' + (todo > 1 ? 's' : '') + ' à vérifier' : 'Checklist complète'}</span>
+      <span class="tag">${esc(c.date ? dateFr(c.date + 'T12:00') : '')}</span></div></button>`;
+  }).join('');
+  return `<div class="card"><h2>Nouveau chantier</h2>
+    <div class="fields">
+      <label class="f">Nom du chantier<input id="nNom" placeholder="Ex. Rénovation maison Martin" autocomplete="off"></label>
+      <label class="f">Adresse<input id="nAdr" placeholder="Rue, ville" autocomplete="off"></label>
+      <label class="f">Client<input id="nCli" autocomplete="off"></label>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="btn p" data-a="newC">Créer le chantier</button></div></div>
+    ${list ? `<div class="list">${list}</div>` : `<div class="card empty"><b>Aucun chantier pour l'instant</b>Crée ton premier chantier ci-dessus, puis ajoute les pièces au fur et à mesure de la visite.</div>`}
+    <div class="card" style="margin-top:14px"><h2>Sauvegarde</h2>
+      <p class="hint">Les chantiers sont gardés sur cette tablette, même sans internet. Pour les garder en sécurité ou les passer sur un autre appareil, exporte une sauvegarde depuis chaque chantier, puis importe-la ici.</p>
+      <div class="row"><button class="btn" data-a="import">Importer une sauvegarde</button><span class="hint" id="quota"></span></div></div>`;
+}
+
+function vChantier(c) {
+  const pieces = c.pieces.map((p) => {
+    const nM = c.medias.filter((m) => m.p === p.id).length;
+    const todo = CK_PIECE.length - Object.values(p.checks || {}).filter(Boolean).length;
+    const dims = p.L && p.l ? `${fmt(p.L)} × ${fmt(p.l)} m · ${fmt2(p.L * p.l)} m²` : 'Dimensions à prendre';
+    return `<button class="item" data-a="openP" data-id="${p.id}"><h3>${esc(p.nom)}</h3><p>${esc(p.niveau)} · ${dims}</p>
+      <div class="tags"><span class="tag">${p.ouv.length} ouverture${p.ouv.length > 1 ? 's' : ''}</span><span class="tag">${nM} média${nM > 1 ? 's' : ''}</span>
+      <span class="tag ${todo ? 'todo' : 'ok'}">${todo ? todo + ' à vérifier' : 'Complet'}</span>${p.debut ? `<span class="tag">Entrée ${hhmm(p.debut)}</span>` : ''}</div></button>`;
+  }).join('');
+  const loose = c.medias.filter((m) => !m.p);
+  return `<div class="grid2">
+  <div class="stackgap">
+    <div class="card"><h2>Pièces <span class="n">${c.pieces.length}</span></h2>
+      <p class="hint">Crée la pièce en entrant dedans : l'heure d'entrée sert à ranger tout seul les photos et vidéos des lunettes.</p>
+      <div class="row"><input id="pNom" placeholder="Nom de la pièce" style="flex:1" autocomplete="off"><button class="btn p" data-a="addP">Ajouter</button></div>
+      <div class="presets">${PRESETS.map((n) => `<button class="btn sm" data-a="addP" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+    </div>
+    ${pieces ? `<div class="list">${pieces}</div>` : ''}
+    <div class="card"><h2>Photos et vidéos des lunettes</h2>
+      <p class="hint">Importe les photos et vidéos de la visite (galerie de la tablette ou du téléphone). Chaque fichier est rangé dans la pièce où tu étais à l'heure où il a été pris. Ce qui ne correspond à aucune pièce reste ci-dessous, à ranger d'un geste.</p>
+      <button class="btn b" data-a="importAuto">Importer et ranger automatiquement</button>
+      ${loose.length ? `<h3 style="margin-top:14px;font-size:16px">Non classés (${loose.length})</h3>${thumbs(loose)}` : ''}
+    </div>
+  </div>
+  <div class="stackgap">
+    <div class="card"><h2>Exporter</h2>
+      <p class="hint">DXF : les pièces dessinées et cotées, à ouvrir dans AutoCAD, ArchiCAD, Revit, SketchUp, DraftSight… PDF : le relevé complet avec photos, pour le bureau.</p>
+      <div class="row"><select id="unit" aria-label="Unité du DXF"><option value="mm">DXF en millimètres</option><option value="cm">DXF en centimètres</option><option value="m">DXF en mètres</option></select>
+      <button class="btn b" data-a="dxf">Plan DXF</button></div>
+      <div class="row" style="margin-top:10px"><button class="btn" data-a="pdf">Rapport PDF</button><button class="btn" data-a="csv">Tableau des cotes (CSV)</button><button class="btn" data-a="backup">Sauvegarde complète</button></div>
+    </div>
+    <div class="card"><h2>Infos du chantier</h2><div class="fields">
+      <label class="f">Nom<input data-ck="nom" value="${esc(c.nom)}"></label>
+      <label class="f">Adresse<input data-ck="adresse" value="${esc(c.adresse)}"></label>
+      <label class="f">Client<input data-ck="client" value="${esc(c.client)}"></label>
+      <label class="f">Téléphone du client<input data-ck="tel" type="tel" value="${esc(c.tel)}"></label>
+      <label class="f">Date de la visite<input data-ck="date" type="date" value="${esc(c.date)}"></label>
+      <label class="f">Type de travaux<input data-ck="travaux" value="${esc(c.travaux)}" placeholder="Rénovation, extension, neuf…"></label>
+      </div><label class="f" style="margin-top:10px">Notes générales<textarea data-ck="notes">${esc(c.notes)}</textarea></label></div>
+    ${checklist(CK_CHANTIER, c.checks, 'Checklist du chantier')}
+    <div class="row"><button class="btn ghost del" data-a="delC">Supprimer ce chantier</button></div>
+  </div></div>`;
+}
+
+function vPiece(c, p) {
+  const media = c.medias.filter((m) => m.p === p.id);
+  const ouv = p.ouv.map((o, i) => `<tr data-o="${o.id}">
+    <td data-l="Type"><select data-of="type" aria-label="Type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${o.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
+    <td data-l="Mur"><select data-of="mur" aria-label="Mur">${MURS.map((m) => `<option${o.mur === m ? ' selected' : ''}>${m}</option>`).join('')}</select></td>
+    <td data-l="Depuis coin gauche"><input class="m lz" data-of="dist" inputmode="decimal" value="${fmt(o.dist)}" aria-label="Distance depuis le coin gauche"></td>
+    <td data-l="Largeur"><input class="m lz" data-of="larg" inputmode="decimal" value="${fmt(o.larg)}" aria-label="Largeur"></td>
+    <td data-l="Hauteur"><input class="m lz" data-of="haut" inputmode="decimal" value="${fmt(o.haut)}" aria-label="Hauteur"></td>
+    <td data-l="Allège"><input class="m lz" data-of="all" inputmode="decimal" value="${fmt(o.all)}" aria-label="Allège"></td>
+    <td><button class="btn sm ghost del" data-a="delO" data-id="${o.id}" aria-label="Supprimer ${esc(label(p, o, i))}">✕</button></td></tr>`).join('');
+  const mes = p.mes.map((m) => `<tr data-mm="${m.id}"><td data-l="Désignation"><input data-mf="lib" value="${esc(m.lib)}" aria-label="Désignation"></td>
+    <td data-l="Valeur"><input class="m lz" data-mf="val" inputmode="decimal" value="${fmt(m.val)}" aria-label="Valeur"></td>
+    <td><button class="btn sm ghost del" data-a="delM" data-id="${m.id}" aria-label="Supprimer">✕</button></td></tr>`).join('');
+  const notes = p.notes.map((n) => `<div class="note"><small>${hhmm(n.t)}</small><p>${esc(n.txt)}</p><button class="btn sm ghost del" data-a="delN" data-id="${n.id}">Supprimer</button></div>`).join('');
+  const dt = p.debut ? new Date(p.debut) : null;
+  const canDict = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  return `<div class="visit"><b>Entrée dans la pièce</b>
+    <span>Les médias pris après cette heure (et avant la pièce suivante) sont rangés ici.</span>
+    <input type="time" id="debut" value="${dt ? pad(dt.getHours()) + ':' + pad(dt.getMinutes()) : ''}" aria-label="Heure d'entrée">
+    <button class="btn sm" data-a="here">Je suis ici maintenant</button></div>
+  <div class="grid2">
+  <div class="stackgap">
+    <div class="card"><h2>Dimensions</h2>
+      <div class="fields" style="margin-bottom:10px">
+        <label class="f">Nom<input data-pk="nom" value="${esc(p.nom)}"></label>
+        <label class="f">Niveau<select data-pk="niveau">${NIVEAUX.map((n) => `<option${p.niveau === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      </div>
+      <div class="dims">
+        <label class="f unit">Longueur (murs A et C)<input class="m lz" data-pk="L" inputmode="decimal" value="${fmt(p.L)}"></label>
+        <label class="f unit">Largeur (murs B et D)<input class="m lz" data-pk="l" inputmode="decimal" value="${fmt(p.l)}"></label>
+        <label class="f unit">Hauteur sous plafond<input class="m lz" data-pk="h" inputmode="decimal" value="${fmt(p.h)}"></label>
+      </div>
+      <div class="surf" id="surf">${surf(p)}</div>
+      <p class="hint" style="margin-top:10px">Avec un laser Bluetooth en « mode clavier » : touche un champ, vise, mesure. La valeur s'écrit et le champ suivant s'ouvre.</p>
+    </div>
+    <div class="card"><h2>Croquis</h2><div class="skw"></div>
+      <p class="hint">Mur A en haut, puis B, C, D dans le sens des aiguilles d'une montre. Les ouvertures se placent depuis le coin gauche du mur, vu de l'intérieur de la pièce.</p></div>
+    <div class="card"><h2>Ouvertures et éléments <span class="n">${p.ouv.length}</span></h2>
+      ${p.ouv.length ? `<div class="scroll"><table class="t stack"><thead><tr><th>Type</th><th>Mur</th><th>Depuis coin gauche</th><th>Largeur</th><th>Hauteur</th><th>Allège</th><th></th></tr></thead><tbody>${ouv}</tbody></table></div>` : '<p class="hint">Portes, fenêtres, radiateurs, tableau électrique…</p>'}
+      <div class="row" style="margin-top:10px">${['P', 'F', 'PF', 'R'].map((k) => `<button class="btn sm" data-a="addO" data-t="${k}">+ ${TYPES[k]}</button>`).join('')}<button class="btn sm" data-a="addO" data-t="O">+ Autre</button></div>
+    </div>
+    <div class="card"><h2>Autres mesures <span class="n">${p.mes.length}</span></h2>
+      ${p.mes.length ? `<table class="t stack"><thead><tr><th>Désignation</th><th>Valeur (m)</th><th></th></tr></thead><tbody>${mes}</tbody></table>` : '<p class="hint">Hauteur de poutre, épaisseur de mur, diagonale, position d\'une arrivée d\'eau…</p>'}
+      <div class="quick"><input id="qLib" placeholder="Ex. Épaisseur mur B" aria-label="Désignation" autocomplete="off"><input id="qVal" class="m" inputmode="decimal" placeholder="0,000" aria-label="Valeur"><button class="btn p" data-a="addM">Ajouter</button></div>
+    </div>
+  </div>
+  <div class="stackgap">
+    <div class="card"><h2>Photos, vidéos, vocaux <span class="n">${media.length}</span></h2>
+      ${media.length ? thumbs(media) : '<p class="hint">Rien pour l\'instant. Utilise les boutons en bas de l\'écran, ou importe les fichiers des lunettes.</p>'}
+      <div class="row" style="margin-top:10px"><button class="btn sm" data-a="files">Importer des fichiers dans cette pièce</button></div>
+    </div>
+    <div class="card"><h2>Notes</h2>
+      <textarea id="noteTxt" placeholder="Ce que tu vois : fissure au-dessus de la porte, prise à 30 cm du sol…"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn p" data-a="addN">Ajouter la note</button>${canDict ? '<button class="btn" data-a="dict" id="dictBtn">Dicter</button>' : ''}</div>
+      ${notes}
+    </div>
+    ${checklist(CK_PIECE, p.checks, 'À ne pas oublier')}
+    <div class="row"><button class="btn ghost del" data-a="delP">Supprimer cette pièce</button></div>
+  </div></div>
+  <div class="bar"><button class="btn p" data-a="photo">Photo</button><button class="btn p" data-a="video">Vidéo</button>
+    <button class="btn" data-a="rec" id="recBtn">Note vocale</button><button class="btn" data-a="nextP">+ Pièce suivante</button></div>`;
+}
+
+function surf(p) {
+  if (!(p.L && p.l)) return 'Surface : mesure la longueur et la largeur.';
+  const s = p.L * p.l;
+  return `Surface <b>${fmt2(s)} m²</b> · Périmètre ${fmt2(2 * (p.L + p.l))} m${p.h ? ` · Volume ${fmt2(s * p.h)} m³ · Murs ${fmt2(2 * (p.L + p.l) * p.h)} m² (brut)` : ''}`;
+}
+
+function checklist(items, st = {}, title) {
+  const done = items.filter((_, i) => st[i]).length;
+  return `<div class="card"><h2>${esc(title)} <span class="n">${done}/${items.length}</span></h2>${items.map((t, i) =>
+    `<label class="ck${st[i] ? ' done' : ''}"><input type="checkbox" data-ckx="${i}"${st[i] ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div>`;
+}
+
+function thumbs(list) {
+  return `<div class="media">${list.slice().sort((a, b) => a.t - b.t).map((m) => m.k === 'image'
+    ? `<button class="th" data-a="media" data-id="${m.id}" aria-label="Photo ${hhmm(m.t)}"><img data-src="${m.id}" alt=""><span class="k">${hhmm(m.t)}</span></button>`
+    : m.k === 'video'
+      ? `<button class="th" data-a="media" data-id="${m.id}" aria-label="Vidéo ${hhmm(m.t)}"><video data-src="${m.id}" preload="metadata" muted playsinline></video><span class="k">▶ ${hhmm(m.t)}</span></button>`
+      : `<button class="th au" data-a="media" data-id="${m.id}"><span>🎙</span>Vocal ${hhmm(m.t)}</button>`).join('')}</div>`;
+}
+
+// ---------- Géométrie commune (croquis et DXF) ----------
+// Repère : x vers la droite, y vers le haut. Mur A en haut, B à droite, C en bas, D à gauche.
+// Chaque mur commence à son coin gauche vu de l'intérieur ; on tourne dans le sens horaire.
+function geom(p) {
+  const L = p.L || 4, W = p.l || 3;
+  const W4 = { A: [0, W, L, W], B: [L, W, L, 0], C: [L, 0, 0, 0], D: [0, 0, 0, W] };
+  const walls = [], ops = [];
+  for (const k of MURS) {
+    const [x1, y1, x2, y2] = W4[k], len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    const at = (d) => [x1 + ux * d, y1 + uy * d];
+    const gaps = [];
+    p.ouv.forEach((o, i) => {
+      if (o.mur !== k) return;
+      const a = Math.min(Math.max(o.dist || 0, 0), len), b = Math.min(a + (o.larg || 0.9), len);
+      const [ax, ay] = at(a), [bx, by] = at(b);
+      ops.push({ o, i, x1: ax, y1: ay, x2: bx, y2: by, nx: -uy, ny: ux, cut: !['R', 'T', 'O'].includes(o.type) });
+      if (!['R', 'T', 'O'].includes(o.type)) gaps.push([a, b]);
+    });
+    gaps.sort((g, h) => g[0] - h[0]);
+    let s = 0;
+    for (const [a, b] of gaps) { if (a > s) walls.push([...at(s), ...at(a)]); s = Math.max(s, b); }
+    if (s < len) walls.push([...at(s), ...at(len)]);
+  }
+  // nx, ny : normale vers l'intérieur (rotation de 90° à droite du sens de parcours horaire)
+  for (const o of ops) { o.nx = -o.nx; o.ny = -o.ny; }
+  return { L, W, walls, ops, mid: { A: [L / 2, W], B: [L, W / 2], C: [L / 2, 0], D: [0, W / 2] } };
+}
+function label(p, o, i) {
+  const n = p.ouv.slice(0, i + 1).filter((x) => x.type === o.type).length;
+  return o.type + n;
+}
+function oDesc(o) {
+  return [o.larg && 'l ' + fmt(o.larg), o.haut && 'h ' + fmt(o.haut), o.all && 'all. ' + fmt(o.all)].filter(Boolean).join(' ');
+}
+
+function sketch(p) {
+  if (!p) return '';
+  const g = geom(p), sc = 420 / Math.max(g.L, g.W), m = 58;
+  const X = (x) => m + x * sc, Y = (y) => m + (g.W - y) * sc;
+  const vw = g.L * sc + 2 * m, vh = g.W * sc + 2 * m, est = !(p.L && p.l);
+  const out = [];
+  out.push(`<rect x="${X(0)}" y="${Y(g.W)}" width="${g.L * sc}" height="${g.W * sc}" fill="var(--card)" opacity=".7"/>`);
+  for (const w of g.walls) out.push(`<line class="w" x1="${X(w[0])}" y1="${Y(w[1])}" x2="${X(w[2])}" y2="${Y(w[3])}"${est ? ' stroke-dasharray="10 8"' : ''}/>`);
+  for (const q of g.ops) {
+    const off = 14 / sc;
+    if (q.cut) {
+      out.push(`<line class="o" x1="${X(q.x1)}" y1="${Y(q.y1)}" x2="${X(q.x2)}" y2="${Y(q.y2)}"/>`);
+      if (q.o.type === 'P' || q.o.type === 'PF') { // battant de porte
+        const len = Math.hypot(q.x2 - q.x1, q.y2 - q.y1);
+        out.push(`<line class="od" x1="${X(q.x1)}" y1="${Y(q.y1)}" x2="${X(q.x1 + q.nx * len)}" y2="${Y(q.y1 + q.ny * len)}"/>`);
+      }
+    } else out.push(`<line class="o" stroke-dasharray="3 3" x1="${X(q.x1 + q.nx * off)}" y1="${Y(q.y1 + q.ny * off)}" x2="${X(q.x2 + q.nx * off)}" y2="${Y(q.y2 + q.ny * off)}"/>`);
+    const lx = (q.x1 + q.x2) / 2 + q.nx * 34 / sc, ly = (q.y1 + q.y2) / 2 + q.ny * 34 / sc;
+    out.push(`<text class="ot" x="${X(lx)}" y="${Y(ly) + 4}" text-anchor="middle">${esc(label(p, q.o, q.i))}</text>`);
+  }
+  for (const k of MURS) {
+    const [mx, my] = g.mid[k], cx = g.L / 2, cy = g.W / 2, d = Math.hypot(mx - cx, my - cy) || 1;
+    const ox = (mx - cx) / d * 20 / sc, oy = (my - cy) / d * 20 / sc;
+    out.push(`<circle class="wlb" cx="${X(mx + ox)}" cy="${Y(my + oy)}" r="11"/><text class="wl" x="${X(mx + ox)}" y="${Y(my + oy) + 4}" text-anchor="middle">${k}</text>`);
+  }
+  const t = est ? 'Mesure la longueur et la largeur' : `${fmt(p.L)} × ${fmt(p.l)} m`;
+  out.push(`<text x="${X(g.L / 2)}" y="${Y(g.W / 2) + 5}" text-anchor="middle">${esc(t)}</text>`);
+  if (p.L) out.push(`<text x="${X(g.L / 2)}" y="${Y(g.W) - 46}" text-anchor="middle">${fmt(p.L)}</text>`);
+  if (p.l) out.push(`<text x="${X(g.L) + 48}" y="${Y(g.W / 2)}" text-anchor="middle" transform="rotate(90 ${X(g.L) + 48} ${Y(g.W / 2)})">${fmt(p.l)}</text>`);
+  return `<svg class="sk" viewBox="0 0 ${vw} ${vh}" role="img" aria-label="Croquis de ${esc(p.nom)}">${out.join('')}</svg>`;
+}
+
+// ---------- Exports ----------
+function dxf(c, unit) {
+  const f = { m: 1, cm: 100, mm: 1000 }[unit];
+  const e = [];
+  const n = (v) => (Math.round(v * f * 1000) / 1000).toString();
+  const enc = (s) => String(s).replace(/[^\x20-\x7e]/g, (ch) => '\\U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0'));
+  const line = (x1, y1, x2, y2, ly) => e.push('0', 'LINE', '8', ly, '10', n(x1), '20', n(y1), '30', '0', '11', n(x2), '21', n(y2), '31', '0');
+  // TEXT centré sur (x, y) ; left = true pour un texte aligné à gauche
+  const text = (x, y, h, s, ly, rot = 0, left = false) => e.push('0', 'TEXT', '8', ly, '10', n(x), '20', n(y), '30', '0', '40', n(h), '1', enc(s), '50', String(rot),
+    ...(left ? [] : ['72', '1', '11', n(x), '21', n(y), '31', '0']));
+  let ox = 0, maxW = 0;
+  for (const p of c.pieces) {
+    if (!(p.L && p.l)) { text(ox, 1, 0.2, p.nom + ' : dimensions non prises', 'TEXTES', 0, true); ox += 6; continue; }
+    const g = geom(p);
+    for (const w of g.walls) line(ox + w[0], w[1], ox + w[2], w[3], 'MURS');
+    for (const q of g.ops) {
+      const lay = q.cut ? 'OUVERTURES' : 'EQUIPEMENTS', d = q.cut ? 0 : 0.05;
+      line(ox + q.x1 + q.nx * d, q.y1 + q.ny * d, ox + q.x2 + q.nx * d, q.y2 + q.ny * d, lay);
+      if (q.cut) { // jambages
+        line(ox + q.x1, q.y1, ox + q.x1 + q.nx * 0.1, q.y1 + q.ny * 0.1, lay);
+        line(ox + q.x2, q.y2, ox + q.x2 + q.nx * 0.1, q.y2 + q.ny * 0.1, lay);
+      }
+      const lx = (q.x1 + q.x2) / 2 + q.nx * 0.3, ly = (q.y1 + q.y2) / 2 + q.ny * 0.3;
+      text(ox + lx, ly, 0.08, label(p, q.o, q.i) + ' ' + oDesc(q.o), 'TEXTES');
+    }
+    text(ox + g.L / 2, g.W / 2 + 0.1, 0.18, p.nom, 'TEXTES');
+    text(ox + g.L / 2, g.W / 2 - 0.15, 0.11, fmt2(g.L * g.W) + ' m2' + (p.h ? ' - HSP ' + fmt(p.h) : ''), 'TEXTES');
+    text(ox + g.L / 2, g.W + 0.25, 0.12, fmt(p.L), 'COTES');
+    text(ox + g.L + 0.25, g.W / 2, 0.12, fmt(p.l), 'COTES', 90);
+    ox += g.L + 1.5; maxW = Math.max(maxW, g.W);
+  }
+  text(0, maxW + 1, 0.3, c.nom + (c.adresse ? ' - ' + c.adresse : ''), 'TEXTES', 0, true);
+  text(0, maxW + 0.6, 0.12, 'Relevé du ' + (c.date || today()) + ' - unité : ' + unit + ' - pièces rectangulaires, à vérifier', 'TEXTES', 0, true);
+  const head = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '0', 'ENDSEC',
+    '0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', '5',
+    ...[['MURS', 7], ['OUVERTURES', 5], ['EQUIPEMENTS', 3], ['COTES', 1], ['TEXTES', 8]].flatMap(([nm, col]) => ['0', 'LAYER', '2', nm, '70', '0', '62', String(col), '6', 'CONTINUOUS']),
+    '0', 'ENDTAB', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES'];
+  return [...head, ...e, '0', 'ENDSEC', '0', 'EOF'].join('\r\n') + '\r\n';
+}
+
+function csv(c) {
+  const r = [['Chantier', 'Pièce', 'Niveau', 'Élément', 'Mur', 'Depuis coin gauche (m)', 'Largeur (m)', 'Hauteur (m)', 'Allège (m)', 'Valeur (m)']];
+  for (const p of c.pieces) {
+    r.push([c.nom, p.nom, p.niveau, 'Longueur', 'A/C', '', '', '', '', fmt(p.L)]);
+    r.push([c.nom, p.nom, p.niveau, 'Largeur', 'B/D', '', '', '', '', fmt(p.l)]);
+    r.push([c.nom, p.nom, p.niveau, 'Hauteur sous plafond', '', '', '', '', '', fmt(p.h)]);
+    p.ouv.forEach((o, i) => r.push([c.nom, p.nom, p.niveau, label(p, o, i) + ' ' + TYPES[o.type], o.mur, fmt(o.dist), fmt(o.larg), fmt(o.haut), fmt(o.all), '']));
+    p.mes.forEach((m) => r.push([c.nom, p.nom, p.niveau, m.lib || 'Mesure', '', '', '', '', '', fmt(m.val)]));
+  }
+  return '﻿' + r.map((l) => l.map((v) => /[;"\n]/.test(v ?? '') ? '"' + String(v).replace(/"/g, '""') + '"' : (v ?? '')).join(';')).join('\r\n');
+}
+
+const fname = (c, ext) => (c.nom || 'chantier').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '_').slice(0, 50) + '_' + (c.date || today()) + '.' + ext;
+async function deliver(blob, name) {
+  const file = new File([blob], name, { type: blob.type });
+  dialog(`<h2>${esc(name)}</h2><p class="hint">Enregistre le fichier sur la tablette, ou envoie-le directement (mail, WhatsApp, Drive…).</p>
+    <div class="row"><button class="btn p" data-d="dl">Enregistrer</button>${navigator.canShare && navigator.canShare({ files: [file] }) ? '<button class="btn b" data-d="sh">Envoyer</button>' : ''}<button class="btn" data-d="x">Fermer</button></div>`, (b) => {
+    b.onclick = async (ev) => {
+      const d = ev.target.closest('[data-d]')?.dataset.d;
+      if (d === 'dl') { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); closeDialog(); }
+      else if (d === 'sh') { try { await navigator.share({ files: [file], title: name }); closeDialog(); } catch (e) { if (e.name !== 'AbortError') toast('Envoi impossible : ' + e.message); } }
+      else if (d === 'x') closeDialog();
+    };
+  });
+}
+
+async function report(c) {
+  const imgs = [];
+  const parts = [`<h1>${esc(c.nom)}</h1><p>${esc(c.adresse)}${c.client ? ' · Client : ' + esc(c.client) : ''}${c.tel ? ' · ' + esc(c.tel) : ''}<br>Visite du ${esc(c.date ? dateFr(c.date + 'T12:00') : dateFr(Date.now()))}${c.travaux ? ' · ' + esc(c.travaux) : ''}</p>`];
+  if (c.notes) parts.push(`<p><b>Notes :</b> ${esc(c.notes)}</p>`);
+  const ckTodo = CK_CHANTIER.filter((_, i) => !(c.checks || {})[i]);
+  if (ckTodo.length) parts.push(`<p class="todo">Points du chantier non vérifiés : ${ckTodo.map(esc).join(' ; ')}</p>`);
+  const tot = c.pieces.reduce((s, p) => s + (p.L && p.l ? p.L * p.l : 0), 0);
+  parts.push(`<table><tr><th>Pièce</th><th>Niveau</th><th>Longueur</th><th>Largeur</th><th>HSP</th><th>Surface</th></tr>${c.pieces.map((p) => `<tr><td>${esc(p.nom)}</td><td>${esc(p.niveau)}</td><td class="r">${fmt(p.L)}</td><td class="r">${fmt(p.l)}</td><td class="r">${fmt(p.h)}</td><td class="r">${p.L && p.l ? fmt2(p.L * p.l) + ' m²' : ''}</td></tr>`).join('')}<tr><th colspan="5">Total</th><th class="r">${fmt2(tot)} m²</th></tr></table>`);
+  for (const p of c.pieces) {
+    const todo = CK_PIECE.filter((_, i) => !(p.checks || {})[i]);
+    const ph = c.medias.filter((m) => m.p === p.id && m.k === 'image');
+    const others = c.medias.filter((m) => m.p === p.id && m.k !== 'image').length;
+    for (const m of ph) imgs.push(m.id);
+    parts.push(`<div class="pc"><h2>${esc(p.nom)} · ${esc(p.niveau)}</h2><p>${surf(p).replace(/<\/?b>/g, '')}</p>${sketch(p)}
+      ${p.ouv.length ? `<table><tr><th>Repère</th><th>Type</th><th>Mur</th><th>Depuis coin gauche</th><th>Largeur</th><th>Hauteur</th><th>Allège</th></tr>${p.ouv.map((o, i) => `<tr><td>${label(p, o, i)}</td><td>${TYPES[o.type]}</td><td>${o.mur}</td><td class="r">${fmt(o.dist)}</td><td class="r">${fmt(o.larg)}</td><td class="r">${fmt(o.haut)}</td><td class="r">${fmt(o.all)}</td></tr>`).join('')}</table>` : ''}
+      ${p.mes.length ? `<table><tr><th>Mesure</th><th>Valeur (m)</th></tr>${p.mes.map((m) => `<tr><td>${esc(m.lib)}</td><td class="r">${fmt(m.val)}</td></tr>`).join('')}</table>` : ''}
+      ${p.notes.length ? '<p><b>Notes :</b></p><ul>' + p.notes.map((n) => `<li>${esc(n.txt)}</li>`).join('') + '</ul>' : ''}
+      ${todo.length ? `<p class="todo">Non vérifié : ${todo.map(esc).join(' ; ')}</p>` : ''}
+      ${ph.length ? `<div class="ph">${ph.map((m) => `<img data-src="${m.id}" alt="">`).join('')}</div>` : ''}
+      ${others ? `<p>+ ${others} vidéo(s) / note(s) vocale(s) dans l'appli.</p>` : ''}</div>`);
+  }
+  const box = $('#print');
+  box.innerHTML = parts.join('');
+  await Promise.allSettled($$('img[data-src]', box).map(async (im) => { im.src = await mediaUrl(im.dataset.src) || ''; await im.decode(); }));
+  window.print();
+}
+
+async function backup(c) {
+  const toData = (b) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
+  const media = {};
+  for (const m of c.medias) { const b = await DB.mget(m.id); if (b) media[m.id] = await toData(b); }
+  return new Blob([JSON.stringify({ app: 'releve-chantier', v: 1, chantier: c, media })], { type: 'application/json' });
+}
+async function restore(file) {
+  try {
+    const d = JSON.parse(await file.text());
+    if (d.app !== 'releve-chantier' || !d.chantier) throw new Error('ce fichier n\'est pas une sauvegarde de l\'appli');
+    const c = d.chantier;
+    if (S.chantiers.some((x) => x.id === c.id)) { // déjà là : on importe une copie, avec de nouveaux identifiants de médias
+      c.id = uid(); c.nom += ' (copie)';
+      const map = {};
+      for (const m of c.medias) { map[m.id] = uid(); m.id = map[m.id]; }
+      d.media = Object.fromEntries(Object.entries(d.media).map(([k, v]) => [map[k] || k, v]));
+    }
+    for (const [id, url] of Object.entries(d.media || {})) await DB.mput(id, await (await fetch(url)).blob());
+    S.chantiers.push(norm(c)); save();
+    toast('Chantier « ' + c.nom + ' » importé');
+    go(c.id);
+  } catch (e) { toast('Import impossible : ' + e.message, 5000); }
+}
+
+// ---------- Médias ----------
+let filesTarget = null;
+function autoPiece(c, t) {
+  const ps = c.pieces.filter((p) => p.debut && p.debut <= t && t - p.debut < 10 * 3600e3).sort((a, b) => b.debut - a.debut);
+  return ps[0]?.id || null;
+}
+async function addFiles(files, target) {
+  const c = ch(); if (!c) return;
+  const count = {};
+  for (const f of files) {
+    const k = f.type.startsWith('image') ? 'image' : f.type.startsWith('video') ? 'video' : f.type.startsWith('audio') ? 'audio' : null;
+    if (!k) continue;
+    const id = uid(), t = f.lastModified || Date.now();
+    const p = target === 'auto' ? autoPiece(c, t) : target;
+    try { await DB.mput(id, f); } catch (e) { toast('Fichier trop lourd ou stockage plein : ' + f.name, 5000); continue; }
+    c.medias.push({ id, k, t, p, nom: f.name });
+    const nm = c.pieces.find((x) => x.id === p)?.nom || 'Non classés';
+    count[nm] = (count[nm] || 0) + 1;
+  }
+  touch(); render();
+  const s = Object.entries(count).map(([k, v]) => `${k} (${v})`).join(', ');
+  if (s) toast('Rangé : ' + s, 4500);
+}
+['fPhoto', 'fVideo', 'fFiles'].forEach((id) => $('#' + id).addEventListener('change', async (e) => {
+  const fs = [...e.target.files]; e.target.value = '';
+  if (fs.length) await addFiles(fs, id === 'fFiles' ? filesTarget : cur.p);
+}));
+$('#fBackup').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); });
+
+async function openMedia(id) {
+  const c = ch(), m = c.medias.find((x) => x.id === id); if (!m) return;
+  const u = await mediaUrl(id);
+  const el = m.k === 'image' ? `<img src="${u}" alt="">` : m.k === 'video' ? `<video src="${u}" controls playsinline></video>` : `<audio src="${u}" controls></audio>`;
+  dialog(`${el}<p class="hint">${m.k === 'image' ? 'Photo' : m.k === 'video' ? 'Vidéo' : 'Note vocale'} du ${dateFr(m.t)} à ${hhmm(m.t)}${m.nom ? ' · ' + esc(m.nom) : ''}</p>
+    <label class="f">Ranger dans<select id="mvP"><option value="">Non classé</option>${c.pieces.map((p) => `<option value="${p.id}"${m.p === p.id ? ' selected' : ''}>${esc(p.nom)}</option>`).join('')}</select></label>
+    <div class="row" style="margin-top:12px"><button class="btn" data-d="x">Fermer</button><button class="btn del" data-d="del">Supprimer</button></div>`, (b) => {
+    $('#mvP', b).onchange = (e) => { m.p = e.target.value || null; touch(); render(); toast('Rangé'); };
+    b.onclick = async (ev) => {
+      const d = ev.target.closest('[data-d]')?.dataset.d;
+      if (d === 'x') closeDialog();
+      if (d === 'del' && await ask('Supprimer ce fichier ?', 'Supprimer')) {
+        c.medias = c.medias.filter((x) => x.id !== id); await DB.mdel(id);
+        if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); }
+        touch(); render();
+      }
+    };
+  });
+}
+
+// Note vocale (micro de la tablette)
+let rec = null;
+async function toggleRec() {
+  if (rec) return stopRec();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const r = new MediaRecorder(stream), chunks = [], pid = cur.p, cid = cur.c, t0 = Date.now();
+    r.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    r.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const blob = new Blob(chunks, { type: r.mimeType || 'audio/webm' }), id = uid(), c = S.chantiers.find((x) => x.id === cid);
+      if (!c || !blob.size) return;
+      await DB.mput(id, blob);
+      c.medias.push({ id, k: 'audio', t: t0, p: pid, nom: 'Note vocale' });
+      touch(); if (cur.p === pid) render();
+      toast('Note vocale enregistrée');
+    };
+    r.start(); rec = r;
+    const b = $('#recBtn'); if (b) { b.textContent = '■ Arrêter'; b.classList.add('rec'); }
+  } catch (e) { toast('Micro indisponible : ' + e.message, 5000); }
+}
+function stopRec() { if (rec) { rec.state !== 'inactive' && rec.stop(); rec = null; } }
+
+// Dictée : la voix devient du texte dans la note
+let dict = null;
+function toggleDict() {
+  if (dict) return stopDict();
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const ta = $('#noteTxt'), base = ta.value ? ta.value.trimEnd() + ' ' : '';
+  const r = new SR(); r.lang = 'fr-FR'; r.continuous = true; r.interimResults = true;
+  r.onresult = (e) => { ta.value = base + [...e.results].map((x) => x[0].transcript).join(' '); };
+  r.onend = () => { if (dict === r) stopDict(); };
+  r.onerror = (e) => { if (e.error !== 'no-speech') toast('Dictée : ' + e.error); };
+  r.start(); dict = r;
+  const b = $('#dictBtn'); b.textContent = '■ Arrêter la dictée'; b.classList.add('rec');
+}
+function stopDict() {
+  if (!dict) return;
+  const r = dict; dict = null; try { r.stop(); } catch (e) { /* déjà arrêtée */ }
+  const b = $('#dictBtn'); if (b) { b.textContent = 'Dicter'; b.classList.remove('rec'); }
+}
+
+// ---------- Modifications ----------
+function touch() { const c = ch(); if (c) c.maj = Date.now(); save(); }
+function norm(c) {
+  c.pieces ||= []; c.medias ||= []; c.checks ||= {}; c.maj ||= Date.now();
+  for (const k of ['nom', 'adresse', 'client', 'tel', 'date', 'travaux', 'notes']) c[k] ??= '';
+  for (const p of c.pieces) { p.ouv ||= []; p.mes ||= []; p.notes ||= []; p.checks ||= {}; p.niveau ||= 'RDC'; }
+  return c;
+}
+function newPiece(c, nom) {
+  let n = nom.trim() || 'Pièce';
+  if (c.pieces.some((p) => p.nom === n)) { let i = 2; while (c.pieces.some((p) => p.nom === n + ' ' + i)) i++; n += ' ' + i; }
+  const prev = c.pieces[c.pieces.length - 1];
+  const p = { id: uid(), nom: n, niveau: prev?.niveau || 'RDC', L: null, l: null, h: prev?.h ?? null, ouv: [], mes: [], notes: [], checks: {}, debut: Date.now() };
+  c.pieces.push(p); touch(); go(c.id, p.id);
+}
+
+const main = $('#main');
+main.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const a = b.dataset.a, id = b.dataset.id, c = ch(), p = pc();
+  switch (a) {
+    case 'newC': {
+      const nom = $('#nNom').value.trim();
+      if (!nom) { $('#nNom').focus(); return toast('Donne un nom au chantier'); }
+      const nc = norm({ id: uid(), nom, adresse: $('#nAdr').value.trim(), client: $('#nCli').value.trim(), date: today() });
+      S.chantiers.push(nc); save();
+      try { navigator.storage?.persist?.(); } catch (er) { /* facultatif */ }
+      return go(nc.id);
+    }
+    case 'openC': return go(id);
+    case 'openP': return go(c.id, id);
+    case 'import': return $('#fBackup').click();
+    case 'addP': return newPiece(c, b.dataset.n || $('#pNom').value);
+    case 'nextP': return go(c.id);
+    case 'importAuto': filesTarget = 'auto'; return $('#fFiles').click();
+    case 'files': filesTarget = p.id; return $('#fFiles').click();
+    case 'photo': return $('#fPhoto').click();
+    case 'video': return $('#fVideo').click();
+    case 'rec': return toggleRec();
+    case 'dict': return toggleDict();
+    case 'media': return openMedia(id);
+    case 'here': p.debut = Date.now(); touch(); render(); return toast('Heure d\'entrée : ' + hhmm(p.debut));
+    case 'addO': {
+      const o = { id: uid(), type: b.dataset.t, mur: p.ouv[p.ouv.length - 1]?.mur || 'A', dist: null, larg: null, haut: null, all: null };
+      p.ouv.push(o); touch(); render();
+      return $(`tr[data-o="${o.id}"] [data-of="dist"]`)?.focus();
+    }
+    case 'delO': p.ouv = p.ouv.filter((o) => o.id !== id); touch(); return render();
+    case 'addM': return addMesure();
+    case 'delM': p.mes = p.mes.filter((m) => m.id !== id); touch(); return render();
+    case 'addN': {
+      stopDict();
+      const txt = $('#noteTxt').value.trim(); if (!txt) return;
+      p.notes.push({ id: uid(), t: Date.now(), txt }); touch(); return render();
+    }
+    case 'delN': p.notes = p.notes.filter((n) => n.id !== id); touch(); return render();
+    case 'delP':
+      if (await ask(`Supprimer la pièce « ${p.nom} » ? Ses photos et vidéos passent dans « Non classés ».`, 'Supprimer')) {
+        c.pieces = c.pieces.filter((x) => x.id !== p.id);
+        c.medias.forEach((m) => { if (m.p === p.id) m.p = null; });
+        touch(); go(c.id);
+      }
+      return;
+    case 'delC':
+      if (await ask(`Supprimer définitivement le chantier « ${c.nom} » et tous ses fichiers ?`, 'Supprimer')) {
+        for (const m of c.medias) await DB.mdel(m.id).catch(() => {});
+        S.chantiers = S.chantiers.filter((x) => x.id !== c.id); save(); go(null);
+      }
+      return;
+    case 'dxf': { const u = $('#unit').value; return deliver(new Blob([dxf(c, u)], { type: 'application/dxf' }), fname(c, 'dxf').replace('.dxf', '_' + u + '.dxf')); }
+    case 'csv': return deliver(new Blob([csv(c)], { type: 'text/csv' }), fname(c, 'csv'));
+    case 'pdf': return report(c);
+    case 'backup': toast('Préparation de la sauvegarde…'); return deliver(await backup(c), fname(c, 'json'));
+  }
+});
+
+function addMesure() {
+  const p = pc(), lib = $('#qLib'), val = $('#qVal'), v = num(val.value);
+  if (v == null) { val.focus(); return toast('Mesure vide'); }
+  p.mes.push({ id: uid(), lib: lib.value.trim() || 'Mesure ' + (p.mes.length + 1), val: v });
+  touch(); render();
+  $('#qLib').focus();
+}
+
+main.addEventListener('change', (e) => {
+  const el = e.target, c = ch(), p = pc();
+  if (el.dataset.ck !== undefined) { c[el.dataset.ck] = el.value; touch(); $('#title').textContent = c.nom; return; }
+  if (el.dataset.ckx !== undefined) {
+    const st = p ? p.checks : c.checks;
+    st[el.dataset.ckx] = el.checked; el.closest('.ck').classList.toggle('done', el.checked); touch();
+    const n = el.closest('.card').querySelector('.n'), all = $$('[data-ckx]', el.closest('.card'));
+    n.textContent = all.filter((x) => x.checked).length + '/' + all.length;
+    return;
+  }
+  if (el.id === 'debut' && el.value) {
+    const [h, m] = el.value.split(':').map(Number), d = new Date(p.debut || Date.now());
+    d.setHours(h, m, 0, 0); p.debut = d.getTime(); touch(); return;
+  }
+  if (el.dataset.pk) {
+    const k = el.dataset.pk;
+    if (['L', 'l', 'h'].includes(k)) { p[k] = num(el.value); el.value = fmt(p[k]); }
+    else { p[k] = el.value; if (k === 'nom') $('#title').textContent = p.nom; }
+    touch(); $('#surf').innerHTML = surf(p); $('.skw').innerHTML = sketch(p); return;
+  }
+  const tr = el.closest('tr');
+  if (tr?.dataset.o) {
+    const o = p.ouv.find((x) => x.id === tr.dataset.o), k = el.dataset.of;
+    if (['dist', 'larg', 'haut', 'all'].includes(k)) { o[k] = num(el.value); el.value = fmt(o[k]); } else o[k] = el.value;
+    touch(); $('.skw').innerHTML = sketch(p); return;
+  }
+  if (tr?.dataset.mm) {
+    const m = p.mes.find((x) => x.id === tr.dataset.mm), k = el.dataset.mf;
+    m[k] = k === 'val' ? num(el.value) : el.value; if (k === 'val') el.value = fmt(m.val);
+    touch();
+  }
+});
+
+// Un laser en mode clavier tape la valeur puis « Entrée » : on passe au champ de mesure suivant.
+main.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const el = e.target;
+  if (el.id === 'qVal') { e.preventDefault(); return addMesure(); }
+  if (el.id === 'qLib') { e.preventDefault(); return $('#qVal').focus(); }
+  if (el.id === 'pNom') { e.preventDefault(); return newPiece(ch(), el.value); }
+  if (el.classList.contains('lz')) {
+    e.preventDefault();
+    const all = $$('.lz'), i = all.indexOf(el);
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    (all[i + 1] || $('#qLib'))?.focus();
+  }
+});
+
+// ---------- Démarrage ----------
+(async () => {
+  try { const d = await DB.get('state'); if (d && d.chantiers) S = d; }
+  catch (e) { toast('Stockage indisponible sur ce navigateur : les données ne seront pas gardées.', 6000); }
+  S.chantiers.forEach(norm);
+  route();
+  try {
+    const q = await navigator.storage?.estimate?.();
+    if (q && $('#quota')) $('#quota').textContent = `Espace utilisé : ${(q.usage / 1e6).toFixed(0)} Mo sur ${(q.quota / 1e9).toFixed(1)} Go disponibles`;
+  } catch (e) { /* facultatif */ }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+}

@@ -1,0 +1,40 @@
+# Relevé de chantier
+
+Appli pour tablette ou téléphone : prise de cotes au laser, photos, vidéos, notes vocales et notes écrites, rangées pièce par pièce. Export vers les logiciels de plan.
+
+En ligne : `https://oen-n.github.io/hello-world/releve/`. Pour l'installer, ouvrir ce lien sur la tablette, puis « Ajouter à l'écran d'accueil ».
+Une fois ouverte, elle marche sans internet. Les chantiers restent **sur l'appareil** : rien n'est envoyé sur internet.
+
+## Sur le chantier
+
+1. **Créer le chantier** : nom, adresse, client.
+2. **En entrant dans chaque pièce**, la créer (boutons Cuisine, Chambre…). L'heure d'entrée est notée.
+3. **Prendre les cotes** : longueur (murs A et C), largeur (murs B et D), hauteur sous plafond.
+   Avec un laser Bluetooth en « mode clavier » (HID), toucher le champ et mesurer : la valeur s'écrit
+   et l'appli passe au champ suivant. On peut aussi taper `2,345`, `234,5 cm` ou `2345 mm`.
+4. **Ouvertures** : portes, fenêtres, radiateurs… avec le mur, la distance depuis le coin gauche
+   (vu de l'intérieur), la largeur, la hauteur et l'allège.
+5. **Photos, vidéos, notes vocales** avec les boutons en bas, ou **Dicter** une note écrite.
+6. **Cocher la checklist** « À ne pas oublier » de chaque pièce et celle du chantier.
+
+## Lunettes connectées
+
+Filmer et photographier pendant la visite en disant le nom de la pièce en y entrant.
+Ensuite, dans le chantier : **Importer et ranger automatiquement**. Chaque photo ou vidéo est rangée
+dans la pièce où on se trouvait à son heure de prise. Le reste va dans « Non classés »,
+à ranger en touchant le fichier.
+
+## Au bureau
+
+- **Plan DXF** (mm, cm ou m) : une pièce rectangulaire par pièce, avec les ouvertures et les cotes,
+  sur des calques séparés (MURS, OUVERTURES, EQUIPEMENTS, COTES, TEXTES). S'ouvre dans AutoCAD, ArchiCAD, Revit, SketchUp, DraftSight, LibreCAD.
+- **Rapport PDF** : toutes les pièces avec croquis, cotes, notes, photos et points non vérifiés
+  (dans la fenêtre d'impression, choisir « Enregistrer en PDF »).
+- **Tableau CSV** : toutes les cotes, à ouvrir dans Excel.
+- **Sauvegarde complète** : le chantier avec ses médias, à réimporter sur un autre appareil.
+
+## Limites de cette première version
+
+- Les pièces sont dessinées **rectangulaires** : une pièce en L se fait en deux pièces, ou on ajoute les cotes dans « Autres mesures ».
+- Le classement automatique se base sur l'heure enregistrée dans chaque fichier : il faut que l'heure des lunettes et celle de la tablette soient bonnes.
+- Les données ne sont que sur l'appareil : faire une **sauvegarde** de chaque chantier.
