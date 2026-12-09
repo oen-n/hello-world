@@ -184,6 +184,12 @@ function vChantier(c) {
       <button class="btn b" data-a="importAuto">Importer et ranger automatiquement</button>
       ${loose.length ? `<h3 style="margin-top:14px;font-size:16px">Non classés (${loose.length})</h3>${thumbs(loose)}` : ''}
     </div>
+    <div class="card"><h2>Transcription de la parole</h2>
+      <p class="hint">Ce que tu dis dans les vidéos et les notes vocales est écrit en texte et ajouté aux notes de la bonne pièce. Dis le nom de la pièce en début de phrase en y entrant (« Cuisine. Fenêtre côté jardin, fissure au-dessus de la porte… ») : la suite va dans cette pièce, même si la vidéo en traverse plusieurs.</p>
+      <p class="hint">Tout se fait sur la tablette, rien n'est envoyé. La première fois, il faut internet (de préférence en Wi-Fi) pour télécharger le modèle de transcription ; ensuite il est gardé sur la tablette.</p>
+      <div class="row"><select id="model" aria-label="Modèle de transcription">${Object.entries(MODELES).map(([k, v]) => `<option value="${k}"${(S.model || MODELE) === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      ${(() => { const n = aTranscrire(c.medias).length; return n ? `<button class="btn b" data-a="trAll">Transcrire ${n} fichier${n > 1 ? 's' : ''}</button>` : '<span class="hint">Tout est transcrit.</span>'; })()}</div>
+    </div>
   </div>
   <div class="stackgap">
     <div class="card"><h2>Exporter</h2>
@@ -218,7 +224,7 @@ function vPiece(c, p) {
   const mes = p.mes.map((m) => `<tr data-mm="${m.id}"><td data-l="Désignation"><input data-mf="lib" value="${esc(m.lib)}" aria-label="Désignation"></td>
     <td data-l="Valeur"><input class="m lz" data-mf="val" inputmode="decimal" value="${fmt(m.val)}" aria-label="Valeur"></td>
     <td><button class="btn sm ghost del" data-a="delM" data-id="${m.id}" aria-label="Supprimer">✕</button></td></tr>`).join('');
-  const notes = p.notes.map((n) => `<div class="note"><small>${hhmm(n.t)}</small><p>${esc(n.txt)}</p><button class="btn sm ghost del" data-a="delN" data-id="${n.id}">Supprimer</button></div>`).join('');
+  const notes = p.notes.slice().sort((x, y) => x.t - y.t).map((n) => `<div class="note"><small>${hhmm(n.t)}</small><p>${esc(n.txt)}</p><button class="btn sm ghost del" data-a="delN" data-id="${n.id}">Supprimer</button></div>`).join('');
   const dt = p.debut ? new Date(p.debut) : null;
   const canDict = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   return `<div class="visit"><b>Entrée dans la pièce</b>
@@ -254,7 +260,7 @@ function vPiece(c, p) {
   <div class="stackgap">
     <div class="card"><h2>Photos, vidéos, vocaux <span class="n">${media.length}</span></h2>
       ${media.length ? thumbs(media) : '<p class="hint">Rien pour l\'instant. Utilise les boutons en bas de l\'écran, ou importe les fichiers des lunettes.</p>'}
-      <div class="row" style="margin-top:10px"><button class="btn sm" data-a="files">Importer des fichiers dans cette pièce</button></div>
+      <div class="row" style="margin-top:10px"><button class="btn sm" data-a="files">Importer des fichiers dans cette pièce</button>${aTranscrire(media).length ? `<button class="btn sm b" data-a="trP">Transcrire la parole (${aTranscrire(media).length})</button>` : ''}</div>
     </div>
     <div class="card"><h2>Notes</h2>
       <textarea id="noteTxt" placeholder="Ce que tu vois : fissure au-dessus de la porte, prise à 30 cm du sol…"></textarea>
@@ -506,12 +512,14 @@ async function openMedia(id) {
   const u = await mediaUrl(id);
   const el = m.k === 'image' ? `<img src="${u}" alt="">` : m.k === 'video' ? `<video src="${u}" controls playsinline></video>` : `<audio src="${u}" controls></audio>`;
   dialog(`${el}<p class="hint">${m.k === 'image' ? 'Photo' : m.k === 'video' ? 'Vidéo' : 'Note vocale'} du ${dateFr(m.t)} à ${hhmm(m.t)}${m.nom ? ' · ' + esc(m.nom) : ''}</p>
+    ${m.k === 'image' ? '' : m.tr ? `<div class="note"><small>Transcription</small><p>${esc(m.tr.text || '(rien entendu)')}</p></div>` : '<div class="row" style="margin-bottom:12px"><button class="btn b" data-d="tr">Transcrire la parole</button></div>'}
     <label class="f">Ranger dans<select id="mvP"><option value="">Non classé</option>${c.pieces.map((p) => `<option value="${p.id}"${m.p === p.id ? ' selected' : ''}>${esc(p.nom)}</option>`).join('')}</select></label>
     <div class="row" style="margin-top:12px"><button class="btn" data-d="x">Fermer</button><button class="btn del" data-d="del">Supprimer</button></div>`, (b) => {
     $('#mvP', b).onchange = (e) => { m.p = e.target.value || null; touch(); render(); toast('Rangé'); };
     b.onclick = async (ev) => {
       const d = ev.target.closest('[data-d]')?.dataset.d;
       if (d === 'x') closeDialog();
+      if (d === 'tr') { closeDialog(); if (await transcribe([id])) openMedia(id); }
       if (d === 'del' && await ask('Supprimer ce fichier ?', 'Supprimer')) {
         c.medias = c.medias.filter((x) => x.id !== id); await DB.mdel(id);
         if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); }
@@ -563,6 +571,102 @@ function stopDict() {
   const b = $('#dictBtn'); if (b) { b.textContent = 'Dicter'; b.classList.remove('rec'); }
 }
 
+// ---------- Transcription de la parole (Whisper, dans le navigateur) ----------
+const MODELE = 'onnx-community/whisper-base';
+const MODELES = { 'onnx-community/whisper-base': 'Transcription rapide (modèle de 210 Mo)', 'onnx-community/whisper-small': 'Transcription précise (modèle plus lourd, plus lente)' };
+const aTranscrire = (list) => list.filter((m) => m.k !== 'image' && !m.tr);
+let worker = null, busy = false;
+
+function job(msg) { const j = $('#job'); j.hidden = msg == null; if (msg != null) j.textContent = msg; }
+
+// Son de la vidéo ou du vocal → 16 kHz mono, le format attendu par Whisper
+async function pcm16k(blob) {
+  const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
+  let dec;
+  try { dec = await ac.decodeAudioData(await blob.arrayBuffer()); } finally { ac.close?.(); }
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(dec.duration * 16000)), 16000);
+  const src = off.createBufferSource(); src.buffer = dec; src.connect(off.destination); src.start();
+  return new Float32Array((await off.startRendering()).getChannelData(0));
+}
+
+function runWorker(audio, model, onMsg) {
+  if (!worker) {
+    worker = new Worker('transcribe-worker.js', { type: 'module' });
+    worker.onerror = (e) => { worker.failed = e.message || 'module de transcription introuvable (internet nécessaire la première fois)'; };
+  }
+  const id = uid();
+  return new Promise((res, rej) => {
+    const h = ({ data }) => {
+      if (data.id !== id) return;
+      if (data.type === 'done' || data.type === 'error') {
+        worker.removeEventListener('message', h); clearInterval(watch);
+        return data.type === 'done' ? res(data) : rej(new Error(data.msg));
+      }
+      onMsg(data);
+    };
+    const watch = setInterval(() => { if (worker.failed) { clearInterval(watch); worker.removeEventListener('message', h); const m = worker.failed; worker = null; rej(new Error(m)); } }, 500);
+    worker.addEventListener('message', h);
+    worker.postMessage({ id, audio, model }, [audio.buffer]);
+  });
+}
+
+const normTxt = (s) => (' ' + String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ') + ' ')
+  .replace(/ (un|une|premiere?) /g, ' 1 ').replace(/ deux /g, ' 2 ').replace(/ trois /g, ' 3 ').replace(/ quatre /g, ' 4 ').replace(/ cinq /g, ' 5 ').trim();
+
+// Petits mots admis avant le nom de la pièce : « maintenant la chambre 2 », « on passe à la cuisine »…
+const LIANTS = 'bon|alors|donc|et|puis|ensuite|maintenant|ici|voila|on|je|suis|entre|rentre|passe|passons|va|vais|dans|a|au|la|le|les|l|d|de|du|piece|direction|c|est';
+// Range le texte dans les pièces : un nom de pièce dit en début de phrase fait passer la suite dans cette pièce.
+function dispatch(c, m) {
+  const pats = c.pieces.map((p) => ({ p, re: new RegExp('^(?:(?:' + LIANTS + ') ){0,6}' + normTxt(p.nom).split(' ').map((w) => w + 's?').join(' ') + '(?: |$)') }))
+    .sort((x, y) => y.p.nom.length - x.p.nom.length);
+  for (const p of c.pieces) p.notes = p.notes.filter((n) => n.src !== m.id);
+  let room = m.p, first = null;
+  const parts = new Map();
+  const chunks = m.tr.chunks?.length ? m.tr.chunks : [{ text: m.tr.text }];
+  for (const k of chunks) {
+    const hit = pats.find((x) => x.re.test(normTxt(k.text)));
+    if (hit) { room = hit.p.id; first ??= room; }
+    if (!parts.has(room)) parts.set(room, []);
+    parts.get(room).push(String(k.text).trim());
+  }
+  if (!m.p && first) m.p = first;
+  const lab = (m.k === 'video' ? 'Vidéo ' : 'Vocal ') + hhmm(m.t) + ' : ';
+  for (const [pid, arr] of parts) {
+    const txt = arr.join(' ').replace(/\s+/g, ' ').trim();
+    if (!txt) continue;
+    const p = c.pieces.find((x) => x.id === pid);
+    if (p) p.notes.push({ id: uid(), t: m.t, txt: lab + txt, src: m.id });
+    else c.notes = (c.notes ? c.notes + '\n' : '') + lab + txt;
+  }
+}
+
+async function transcribe(ids) {
+  if (busy) { toast('Une transcription est déjà en cours'); return false; }
+  const c = ch(), model = S.model || MODELE, dl = {};
+  let ok = 0; busy = true;
+  try {
+    for (const [i, id] of ids.entries()) {
+      const m = c.medias.find((x) => x.id === id); if (!m) continue;
+      const tag = ids.length > 1 ? ` (${i + 1} sur ${ids.length})` : '';
+      job('Lecture du son' + tag + '…');
+      let audio;
+      try { audio = await pcm16k(await DB.mget(id)); } catch (e) { toast('Son illisible : ' + (m.nom || hhmm(m.t)), 4000); continue; }
+      const r = await runWorker(audio, model, (d) => {
+        if (d.type === 'dl') {
+          dl[d.file] = [d.loaded || 0, d.total || 0];
+          const v = Object.values(dl), a = v.reduce((s, x) => s + x[0], 0), t = v.reduce((s, x) => s + x[1], 0);
+          job(`Téléchargement du modèle (une seule fois) : ${(a / 1e6).toFixed(0)} sur ${(t / 1e6).toFixed(0)} Mo`);
+        } else if (d.type === 'run') job('Transcription' + tag + '… Garde l\'appli ouverte.');
+      });
+      m.tr = { text: (r.text || '').trim(), chunks: r.chunks, model };
+      dispatch(c, m); ok++; touch();
+    }
+  } catch (e) { toast('Transcription impossible : ' + e.message, 7000); }
+  finally { busy = false; job(null); render(); }
+  if (ok) toast(ok > 1 ? ok + ' fichiers transcrits et rangés dans les notes' : 'Transcrit et rangé dans les notes', 4500);
+  return ok > 0;
+}
+
 // ---------- Modifications ----------
 function touch() { const c = ch(); if (c) c.maj = Date.now(); save(); }
 function norm(c) {
@@ -604,6 +708,8 @@ main.addEventListener('click', async (e) => {
     case 'rec': return toggleRec();
     case 'dict': return toggleDict();
     case 'media': return openMedia(id);
+    case 'trAll': return transcribe(aTranscrire(c.medias).map((m) => m.id));
+    case 'trP': return transcribe(aTranscrire(c.medias.filter((m) => m.p === p.id)).map((m) => m.id));
     case 'here': p.debut = Date.now(); touch(); render(); return toast('Heure d\'entrée : ' + hhmm(p.debut));
     case 'addO': {
       const o = { id: uid(), type: b.dataset.t, mur: p.ouv[p.ouv.length - 1]?.mur || 'A', dist: null, larg: null, haut: null, all: null };
@@ -649,6 +755,7 @@ function addMesure() {
 
 main.addEventListener('change', (e) => {
   const el = e.target, c = ch(), p = pc();
+  if (el.id === 'model') { S.model = el.value; save(); return; }
   if (el.dataset.ck !== undefined) { c[el.dataset.ck] = el.value; touch(); $('#title').textContent = c.nom; return; }
   if (el.dataset.ckx !== undefined) {
     const st = p ? p.checks : c.checks;

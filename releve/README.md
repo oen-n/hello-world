@@ -24,6 +24,16 @@ Ensuite, dans le chantier : **Importer et ranger automatiquement**. Chaque photo
 dans la pièce où on se trouvait à son heure de prise. Le reste va dans « Non classés »,
 à ranger en touchant le fichier.
 
+## Transcription de la parole
+
+Dans le chantier : **Transcrire**. Ce qui est dit dans les vidéos et les notes vocales est écrit en texte
+et ajouté aux notes de la pièce. Si on dit le nom d'une pièce en début de phrase
+(« Cuisine. Fenêtre côté jardin… », « On passe à la chambre 2 »), la suite va dans cette pièce,
+même si la vidéo en traverse plusieurs. Une vidéo non classée est rangée dans la première pièce nommée.
+
+La transcription se fait **sur la tablette** (Whisper, via transformers.js) : rien n'est envoyé.
+La première fois, l'appli télécharge le modèle (environ 210 Mo pour la version rapide). Ensuite, il reste en cache.
+
 ## Au bureau
 
 - **Plan DXF** (mm, cm ou m) : une pièce rectangulaire par pièce, avec les ouvertures et les cotes,
