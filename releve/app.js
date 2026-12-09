@@ -135,6 +135,7 @@ async function hydrate() {
     if (u) el.src = u;
   }
   for (const el of $$('.skw')) el.innerHTML = sketch(pc());
+  edBind();
 }
 
 // ---------- Vues ----------
@@ -165,7 +166,7 @@ function vChantier(c) {
   const pieces = c.pieces.map((p) => {
     const nM = c.medias.filter((m) => m.p === p.id).length;
     const todo = CK_PIECE.length - Object.values(p.checks || {}).filter(Boolean).length;
-    const dims = p.L && p.l ? `${fmt(p.L)} × ${fmt(p.l)} m · ${fmt2(p.L * p.l)} m²` : 'Dimensions à prendre';
+    const dims = dimsTxt(p);
     return `<button class="item" data-a="openP" data-id="${p.id}"><h3>${esc(p.nom)}</h3><p>${esc(p.niveau)} · ${dims}</p>
       <div class="tags"><span class="tag">${p.ouv.length} ouverture${p.ouv.length > 1 ? 's' : ''}</span><span class="tag">${nM} média${nM > 1 ? 's' : ''}</span>
       <span class="tag ${todo ? 'todo' : 'ok'}">${todo ? todo + ' à vérifier' : 'Complet'}</span>${p.debut ? `<span class="tag">Entrée ${hhmm(p.debut)}</span>` : ''}</div></button>`;
@@ -212,10 +213,10 @@ function vChantier(c) {
 }
 
 function vPiece(c, p) {
-  const media = c.medias.filter((m) => m.p === p.id);
+  const media = c.medias.filter((m) => m.p === p.id), keys = wallKeys(p);
   const ouv = p.ouv.map((o, i) => `<tr data-o="${o.id}">
     <td data-l="Type"><select data-of="type" aria-label="Type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${o.type === k ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
-    <td data-l="Mur"><select data-of="mur" aria-label="Mur">${MURS.map((m) => `<option${o.mur === m ? ' selected' : ''}>${m}</option>`).join('')}</select></td>
+    <td data-l="Mur"><select data-of="mur" aria-label="Mur">${keys.includes(o.mur) ? '' : '<option value="" selected>?</option>'}${keys.map((m) => `<option${o.mur === m ? ' selected' : ''}>${m}</option>`).join('')}</select></td>
     <td data-l="Depuis coin gauche"><input class="m lz" data-of="dist" inputmode="decimal" value="${fmt(o.dist)}" aria-label="Distance depuis le coin gauche"></td>
     <td data-l="Largeur"><input class="m lz" data-of="larg" inputmode="decimal" value="${fmt(o.larg)}" aria-label="Largeur"></td>
     <td data-l="Hauteur"><input class="m lz" data-of="haut" inputmode="decimal" value="${fmt(o.haut)}" aria-label="Hauteur"></td>
@@ -226,7 +227,7 @@ function vPiece(c, p) {
     <td><button class="btn sm ghost del" data-a="delM" data-id="${m.id}" aria-label="Supprimer">✕</button></td></tr>`).join('');
   const notes = p.notes.slice().sort((x, y) => x.t - y.t).map((n) => `<div class="note"><small>${hhmm(n.t)}</small><p>${esc(n.txt)}</p><button class="btn sm ghost del" data-a="delN" data-id="${n.id}">Supprimer</button></div>`).join('');
   const dt = p.debut ? new Date(p.debut) : null;
-  const canDict = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const canDict = !!(window.SpeechRecognition || window.webkitSpeechRecognition), libre = isLibre(p);
   return `<div class="visit"><b>Entrée dans la pièce</b>
     <span>Les médias pris après cette heure (et avant la pièce suivante) sont rangés ici.</span>
     <input type="time" id="debut" value="${dt ? pad(dt.getHours()) + ':' + pad(dt.getMinutes()) : ''}" aria-label="Heure d'entrée">
@@ -238,16 +239,17 @@ function vPiece(c, p) {
         <label class="f">Nom<input data-pk="nom" value="${esc(p.nom)}"></label>
         <label class="f">Niveau<select data-pk="niveau">${NIVEAUX.map((n) => `<option${p.niveau === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
       </div>
-      <div class="dims">
+      <div class="seg" role="group" aria-label="Forme de la pièce"><button class="btn sm${libre ? '' : ' on'}" data-a="forme" data-f="rect" aria-pressed="${!libre}">Rectangle</button><button class="btn sm${libre ? ' on' : ''}" data-a="forme" data-f="libre" aria-pressed="${libre}">Croquis libre</button></div>
+      ${libre ? libreHtml(p) : `<div class="dims">
         <label class="f unit">Longueur (murs A et C)<input class="m lz" data-pk="L" inputmode="decimal" value="${fmt(p.L)}"></label>
         <label class="f unit">Largeur (murs B et D)<input class="m lz" data-pk="l" inputmode="decimal" value="${fmt(p.l)}"></label>
         <label class="f unit">Hauteur sous plafond<input class="m lz" data-pk="h" inputmode="decimal" value="${fmt(p.h)}"></label>
-      </div>
+      </div>`}
       <div class="surf" id="surf">${surf(p)}</div>
       <p class="hint" style="margin-top:10px">Avec un laser Bluetooth en « mode clavier » : touche un champ, vise, mesure. La valeur s'écrit et le champ suivant s'ouvre.</p>
     </div>
-    <div class="card"><h2>Croquis</h2><div class="skw"></div>
-      <p class="hint">Mur A en haut, puis B, C, D dans le sens des aiguilles d'une montre. Les ouvertures se placent depuis le coin gauche du mur, vu de l'intérieur de la pièce.</p></div>
+    ${libre ? '' : `<div class="card"><h2>Croquis</h2><div class="skw"></div>
+      <p class="hint">Mur A en haut, puis B, C, D dans le sens des aiguilles d'une montre. Les ouvertures se placent depuis le coin gauche du mur, vu de l'intérieur de la pièce. Pour une pièce en L ou avec des décrochements, choisis « Croquis libre ».</p></div>`}
     <div class="card"><h2>Ouvertures et éléments <span class="n">${p.ouv.length}</span></h2>
       ${p.ouv.length ? `<div class="scroll"><table class="t stack"><thead><tr><th>Type</th><th>Mur</th><th>Depuis coin gauche</th><th>Largeur</th><th>Hauteur</th><th>Allège</th><th></th></tr></thead><tbody>${ouv}</tbody></table></div>` : '<p class="hint">Portes, fenêtres, radiateurs, tableau électrique…</p>'}
       <div class="row" style="margin-top:10px">${['P', 'F', 'PF', 'R'].map((k) => `<button class="btn sm" data-a="addO" data-t="${k}">+ ${TYPES[k]}</button>`).join('')}<button class="btn sm" data-a="addO" data-t="O">+ Autre</button></div>
@@ -275,9 +277,12 @@ function vPiece(c, p) {
 }
 
 function surf(p) {
-  if (!(p.L && p.l)) return 'Surface : mesure la longueur et la largeur.';
-  const s = p.L * p.l;
-  return `Surface <b>${fmt2(s)} m²</b> · Périmètre ${fmt2(2 * (p.L + p.l))} m${p.h ? ` · Volume ${fmt2(s * p.h)} m³ · Murs ${fmt2(2 * (p.L + p.l) * p.h)} m² (brut)` : ''}`;
+  const libre = isLibre(p);
+  if (libre && !p.sk) return 'Dessine la pièce, puis mesure chaque mur.';
+  const g = geom(p);
+  if (g.est) return libre ? 'Surface : mesure les murs (un ou deux peuvent manquer, ils seront calculés).' : 'Surface : mesure la longueur et la largeur.';
+  const f = g.info?.ferm, fe = f == null ? '' : `<br><span class="${f < 0.02 ? 'okc' : f < 0.06 ? 'midc' : 'badc'}">${f < 0.005 ? 'La pièce se referme exactement' : `Écart de fermeture : ${(f * 100).toFixed(1).replace('.', ',')} cm`}${f >= 0.06 ? ' : une cote est sûrement fausse, vérifie-les' : f >= 0.02 ? ' : à vérifier' : ' ✓'}</span>`;
+  return `Surface <b>${fmt2(g.area)} m²</b> · Périmètre ${fmt2(g.perim)} m${p.h ? ` · Volume ${fmt2(g.area * p.h)} m³ · Murs ${fmt2(g.perim * p.h)} m² (brut)` : ''}${fe}`;
 }
 
 function checklist(items, st = {}, title) {
@@ -294,32 +299,84 @@ function thumbs(list) {
       : `<button class="th au" data-a="media" data-id="${m.id}"><span>🎙</span>Vocal ${hhmm(m.t)}</button>`).join('')}</div>`;
 }
 
-// ---------- Géométrie commune (croquis et DXF) ----------
-// Repère : x vers la droite, y vers le haut. Mur A en haut, B à droite, C en bas, D à gauche.
-// Chaque mur commence à son coin gauche vu de l'intérieur ; on tourne dans le sens horaire.
+// ---------- Géométrie commune (croquis, DXF, surfaces) ----------
+// Repère : x vers la droite, y vers le haut. Les murs tournent dans le sens des aiguilles d'une montre ;
+// chaque mur commence à son coin gauche vu de l'intérieur de la pièce.
+// Rectangle : murs A (haut), B (droite), C (bas), D (gauche). Croquis libre : murs 1, 2, 3… depuis le coin en haut à gauche.
+const isLibre = (p) => p.forme === 'libre';
+const wallKeys = (p) => isLibre(p) ? (p.sk?.pts || []).map((_, i) => String(i + 1)) : MURS;
+
+// Croquis libre : la direction de chaque mur vient du croquis, sa longueur de la mesure.
+// Un mur sans mesure (ou deux, s'ils ne sont pas parallèles) est calculé pour que la pièce se referme.
+function solve(p) {
+  const pts = p.sk.pts, n = pts.length, dirs = [], sl = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n], dx = b[0] - a[0], dy = -(b[1] - a[1]), l = Math.hypot(dx, dy) || 1;
+    dirs.push([dx / l, dy / l]); sl.push(l);
+  }
+  const len = Array.from({ length: n }, (_, i) => (p.murs?.[i] > 0 ? p.murs[i] : null));
+  const unk = len.map((v, i) => (v == null ? i : -1)).filter((i) => i >= 0);
+  const calc = {}, estI = new Set();
+  const sum = () => len.reduce((s, v, i) => (v == null ? s : [s[0] + v * dirs[i][0], s[1] + v * dirs[i][1]]), [0, 0]);
+  if (unk.length === 1) {
+    const [sx, sy] = sum(), d = dirs[unk[0]], x = -(sx * d[0] + sy * d[1]);
+    if (x > 0.01) { len[unk[0]] = x; calc[unk[0]] = x; }
+  } else if (unk.length === 2) {
+    const [sx, sy] = sum(), [a, b] = unk, d1 = dirs[a], d2 = dirs[b], det = d1[0] * d2[1] - d1[1] * d2[0];
+    if (Math.abs(det) > 0.2) {
+      const x1 = (-sx * d2[1] + sy * d2[0]) / det, x2 = (-sy * d1[0] + sx * d1[1]) / det;
+      if (x1 > 0.01 && x2 > 0.01) { len[a] = x1; len[b] = x2; calc[a] = x1; calc[b] = x2; }
+    }
+  }
+  // Ce qui reste inconnu est estimé à l'échelle du croquis (dessin en pointillés)
+  const r = len.map((v, i) => (v != null && calc[i] == null ? v / sl[i] : null)).filter((v) => v != null).sort((x, y) => x - y);
+  const k = r.length ? r[r.length >> 1] : 0.02;
+  len.forEach((v, i) => { if (v == null) { len[i] = sl[i] * k; estI.add(i); } });
+  // Écart de fermeture, réparti sur les murs au prorata de leur longueur pour le dessin
+  let ex = 0, ey = 0;
+  len.forEach((v, i) => { ex += v * dirs[i][0]; ey += v * dirs[i][1]; });
+  const tot = len.reduce((s, v) => s + v, 0) || 1, P = [[0, 0]];
+  for (let i = 0; i < n - 1; i++) P.push([P[i][0] + len[i] * dirs[i][0] - ex * len[i] / tot, P[i][1] + len[i] * dirs[i][1] - ey * len[i] / tot]);
+  return { P, len, calc, estI, ferm: estI.size ? null : Math.hypot(ex, ey) };
+}
+
 function geom(p) {
-  const L = p.L || 4, W = p.l || 3;
-  const W4 = { A: [0, W, L, W], B: [L, W, L, 0], C: [L, 0, 0, 0], D: [0, 0, 0, W] };
-  const walls = [], ops = [];
-  for (const k of MURS) {
-    const [x1, y1, x2, y2] = W4[k], len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+  let P, keys, info = null, est;
+  if (isLibre(p) && p.sk?.pts?.length >= 3) { info = solve(p); P = info.P; keys = wallKeys(p); est = info.estI.size > 0; }
+  else { const L = p.L || 4, W = p.l || 3; P = [[0, W], [L, W], [L, 0], [0, 0]]; keys = MURS; est = !(p.L && p.l); }
+  const minx = Math.min(...P.map((q) => q[0])), miny = Math.min(...P.map((q) => q[1]));
+  P = P.map((q) => [q[0] - minx, q[1] - miny]);
+  const L = Math.max(...P.map((q) => q[0])), W = Math.max(...P.map((q) => q[1]));
+  const walls = [], ops = [], segs = [];
+  keys.forEach((k, wi) => {
+    const [x1, y1] = P[wi], [x2, y2] = P[(wi + 1) % P.length], len = Math.hypot(x2 - x1, y2 - y1) || 1e-9;
+    const ux = (x2 - x1) / len, uy = (y2 - y1) / len, nx = uy, ny = -ux; // (nx, ny) : vers l'intérieur
     const at = (d) => [x1 + ux * d, y1 + uy * d];
+    segs.push({ k, i: wi, x1, y1, x2, y2, len, nx, ny, est: info ? info.estI.has(wi) : est, calc: info ? info.calc[wi] != null : false });
     const gaps = [];
     p.ouv.forEach((o, i) => {
       if (o.mur !== k) return;
       const a = Math.min(Math.max(o.dist || 0, 0), len), b = Math.min(a + (o.larg || 0.9), len);
-      const [ax, ay] = at(a), [bx, by] = at(b);
-      ops.push({ o, i, x1: ax, y1: ay, x2: bx, y2: by, nx: -uy, ny: ux, cut: !['R', 'T', 'O'].includes(o.type) });
-      if (!['R', 'T', 'O'].includes(o.type)) gaps.push([a, b]);
+      const [ax, ay] = at(a), [bx, by] = at(b), cut = !['R', 'T', 'O'].includes(o.type);
+      ops.push({ o, i, x1: ax, y1: ay, x2: bx, y2: by, nx, ny, cut });
+      if (cut) gaps.push([a, b]);
     });
     gaps.sort((g, h) => g[0] - h[0]);
     let s = 0;
-    for (const [a, b] of gaps) { if (a > s) walls.push([...at(s), ...at(a)]); s = Math.max(s, b); }
-    if (s < len) walls.push([...at(s), ...at(len)]);
-  }
-  // nx, ny : normale vers l'intérieur (rotation de 90° à droite du sens de parcours horaire)
-  for (const o of ops) { o.nx = -o.nx; o.ny = -o.ny; }
-  return { L, W, walls, ops, mid: { A: [L / 2, W], B: [L, W / 2], C: [L / 2, 0], D: [0, W / 2] } };
+    for (const [a, b] of gaps) { if (a > s) walls.push([...at(s), ...at(a), k]); s = Math.max(s, b); }
+    if (s < len) walls.push([...at(s), ...at(len), k]);
+  });
+  let a2 = 0, cx = 0, cy = 0;
+  P.forEach((q, i) => { const r = P[(i + 1) % P.length], c = q[0] * r[1] - r[0] * q[1]; a2 += c; cx += (q[0] + r[0]) * c; cy += (q[1] + r[1]) * c; });
+  const area = Math.abs(a2) / 2, centre = a2 ? [cx / (3 * a2), cy / (3 * a2)] : [L / 2, W / 2];
+  return { L, W, P, walls, ops, segs, est, info, area, perim: segs.reduce((s, q) => s + q.len, 0), centre };
+}
+const aire = (p) => { const g = geom(p); return g.est ? null : g.area; };
+function dimsTxt(p) {
+  if (!isLibre(p)) return p.L && p.l ? `${fmt(p.L)} × ${fmt(p.l)} m · ${fmt2(p.L * p.l)} m²` : 'Dimensions à prendre';
+  if (!p.sk) return 'Croquis à dessiner';
+  const s = aire(p);
+  return `Forme libre, ${p.sk.pts.length} murs · ` + (s == null ? 'murs à mesurer' : fmt2(s) + ' m²');
 }
 function label(p, o, i) {
   const n = p.ouv.slice(0, i + 1).filter((x) => x.type === o.type).length;
@@ -328,15 +385,18 @@ function label(p, o, i) {
 function oDesc(o) {
   return [o.larg && 'l ' + fmt(o.larg), o.haut && 'h ' + fmt(o.haut), o.all && 'all. ' + fmt(o.all)].filter(Boolean).join(' ');
 }
+// Angle d'un texte posé le long d'un mur, toujours lisible (jamais à l'envers)
+const upright = (deg) => (deg > 90 ? deg - 180 : deg <= -90 ? deg + 180 : deg);
 
 function sketch(p) {
   if (!p) return '';
-  const g = geom(p), sc = 420 / Math.max(g.L, g.W), m = 58;
+  const g = geom(p), sc = 420 / Math.max(g.L, g.W, 0.5), m = 64, libre = isLibre(p);
   const X = (x) => m + x * sc, Y = (y) => m + (g.W - y) * sc;
-  const vw = g.L * sc + 2 * m, vh = g.W * sc + 2 * m, est = !(p.L && p.l);
-  const out = [];
-  out.push(`<rect x="${X(0)}" y="${Y(g.W)}" width="${g.L * sc}" height="${g.W * sc}" fill="var(--card)" opacity=".7"/>`);
-  for (const w of g.walls) out.push(`<line class="w" x1="${X(w[0])}" y1="${Y(w[1])}" x2="${X(w[2])}" y2="${Y(w[3])}"${est ? ' stroke-dasharray="10 8"' : ''}/>`);
+  const out = [`<polygon points="${g.P.map((q) => X(q[0]) + ',' + Y(q[1])).join(' ')}" fill="var(--card)" opacity=".7"/>`];
+  for (const w of g.walls) {
+    const s = g.segs.find((q) => q.k === w[4]);
+    out.push(`<line class="w" data-w="${w[4]}" x1="${X(w[0])}" y1="${Y(w[1])}" x2="${X(w[2])}" y2="${Y(w[3])}"${s.est ? ' stroke-dasharray="10 8"' : ''}/>`);
+  }
   for (const q of g.ops) {
     const off = 14 / sc;
     if (q.cut) {
@@ -349,16 +409,146 @@ function sketch(p) {
     const lx = (q.x1 + q.x2) / 2 + q.nx * 34 / sc, ly = (q.y1 + q.y2) / 2 + q.ny * 34 / sc;
     out.push(`<text class="ot" x="${X(lx)}" y="${Y(ly) + 4}" text-anchor="middle">${esc(label(p, q.o, q.i))}</text>`);
   }
-  for (const k of MURS) {
-    const [mx, my] = g.mid[k], cx = g.L / 2, cy = g.W / 2, d = Math.hypot(mx - cx, my - cy) || 1;
-    const ox = (mx - cx) / d * 20 / sc, oy = (my - cy) / d * 20 / sc;
-    out.push(`<circle class="wlb" cx="${X(mx + ox)}" cy="${Y(my + oy)}" r="11"/><text class="wl" x="${X(mx + ox)}" y="${Y(my + oy) + 4}" text-anchor="middle">${k}</text>`);
+  for (const s of g.segs) {
+    const mx = (s.x1 + s.x2) / 2, my = (s.y1 + s.y2) / 2, cx = X(mx - s.nx * 20 / sc), cy = Y(my - s.ny * 20 / sc);
+    out.push(`<g class="wlg" data-w="${s.k}"><circle class="wlb" cx="${cx}" cy="${cy}" r="11"/><text class="wl" x="${cx}" y="${cy + 4}" text-anchor="middle">${s.k}</text></g>`);
+    const v = libre ? p.murs?.[s.i] ?? g.info.len[s.i] : (s.k === 'A' ? p.L : s.k === 'B' ? p.l : null);
+    if (v == null || (!libre && s.est)) continue;
+    const tx = X(mx - s.nx * 44 / sc), ty = Y(my - s.ny * 44 / sc), ang = upright(Math.atan2(-(s.y2 - s.y1), s.x2 - s.x1) * 180 / Math.PI);
+    const txt = (s.est ? '≈ ' : s.calc ? '= ' : '') + fmt(s.est || s.calc ? +v.toFixed(2) : v);
+    out.push(`<text class="${s.est ? 'dm es' : s.calc ? 'dm cl' : 'dm'}" x="${tx}" y="${ty + 4}" text-anchor="middle" transform="rotate(${ang.toFixed(1)} ${tx} ${ty})">${txt}</text>`);
   }
-  const t = est ? 'Mesure la longueur et la largeur' : `${fmt(p.L)} × ${fmt(p.l)} m`;
-  out.push(`<text x="${X(g.L / 2)}" y="${Y(g.W / 2) + 5}" text-anchor="middle">${esc(t)}</text>`);
-  if (p.L) out.push(`<text x="${X(g.L / 2)}" y="${Y(g.W) - 46}" text-anchor="middle">${fmt(p.L)}</text>`);
-  if (p.l) out.push(`<text x="${X(g.L) + 48}" y="${Y(g.W / 2)}" text-anchor="middle" transform="rotate(90 ${X(g.L) + 48} ${Y(g.W / 2)})">${fmt(p.l)}</text>`);
-  return `<svg class="sk" viewBox="0 0 ${vw} ${vh}" role="img" aria-label="Croquis de ${esc(p.nom)}">${out.join('')}</svg>`;
+  const t = g.est ? (libre ? 'Mesure les murs' : 'Mesure la longueur et la largeur') : libre ? fmt2(g.area) + ' m²' : `${fmt(p.L)} × ${fmt(p.l)} m`;
+  out.push(`<text x="${X(g.centre[0])}" y="${Y(g.centre[1]) + 5}" text-anchor="middle">${esc(t)}</text>`);
+  return `<svg class="sk" viewBox="0 0 ${g.L * sc + 2 * m} ${g.W * sc + 2 * m}" role="img" aria-label="Croquis de ${esc(p.nom)}">${out.join('')}</svg>`;
+}
+
+// ---------- Éditeur de croquis (au doigt ou au stylet) ----------
+// Un trait continu = le tour de la pièce, redressé tout seul. Une touche = un coin.
+const ED_W = 400, ED_H = 300;
+let ed = { pid: null, pts: [], stroke: null };
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function rdp(pts, eps) {
+  if (pts.length < 3) return pts;
+  const a = pts[0], b = pts[pts.length - 1], L = dist(a, b);
+  let dmax = 0, idx = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const q = pts[i], d = L < 1e-6 ? dist(q, a) : Math.abs((b[0] - a[0]) * (a[1] - q[1]) - (a[0] - q[0]) * (b[1] - a[1])) / L;
+    if (d > dmax) { dmax = d; idx = i; }
+  }
+  return dmax > eps ? rdp(pts.slice(0, idx + 1), eps).slice(0, -1).concat(rdp(pts.slice(idx), eps)) : [a, b];
+}
+function straighten(pts, ortho) {
+  const P = pts.map((q) => [...q]);
+  const clean = () => {
+    for (let again = true; again && P.length > 3;) {
+      again = false;
+      for (let i = 0; i < P.length; i++) {
+        const a = P[(i - 1 + P.length) % P.length], b = P[i], c = P[(i + 1) % P.length], ab = dist(a, b), bc = dist(b, c);
+        const sin = Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) / ((ab * bc) || 1);
+        if (ab < 8 || sin < 0.17) { P.splice(i, 1); again = true; break; }
+      }
+    }
+  };
+  clean();
+  if (ortho) for (let it = 0; it < 20; it++) for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length], ang = Math.abs(Math.atan2(b[1] - a[1], b[0] - a[0])) * 180 / Math.PI;
+    if (ang < 20 || ang > 160) { const y = (a[1] + b[1]) / 2; a[1] = y; b[1] = y; }
+    else if (Math.abs(ang - 90) < 20) { const x = (a[0] + b[0]) / 2; a[0] = x; b[0] = x; }
+  }
+  clean();
+  // Sens des aiguilles d'une montre à l'écran, et mur 1 qui part du coin en haut à gauche
+  let a2 = 0;
+  P.forEach((q, i) => { const r = P[(i + 1) % P.length]; a2 += q[0] * r[1] - r[0] * q[1]; });
+  if (a2 < 0) P.reverse();
+  let s = 0;
+  P.forEach((q, i) => { if (q[1] < P[s][1] - 4 || (Math.abs(q[1] - P[s][1]) <= 4 && q[0] < P[s][0])) s = i; });
+  return P.slice(s).concat(P.slice(0, s)).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]);
+}
+function edDraw() {
+  const svg = $('#ed'); if (!svg) return;
+  const pts = ed.pts, o = [];
+  if (pts.length > 1) o.push(`<polyline class="edl" points="${pts.map((q) => q.join(',')).join(' ')}"/>`);
+  if (ed.stroke?.length > 1) o.push(`<polyline class="eds" points="${ed.stroke.map((q) => q.join(',')).join(' ')}"/>`);
+  pts.forEach((q, i) => o.push(`<circle class="${i ? 'edp' : 'edp first'}" cx="${q[0]}" cy="${q[1]}" r="${i ? 5 : 9}"/>`));
+  $('#edLayer').innerHTML = o.join('');
+  const b = $('#edCloseBtn'); if (b) b.disabled = pts.length < 3;
+}
+function edFinish(p, pts) {
+  const P = straighten(pts, $('#edOrtho')?.checked !== false);
+  if (P.length < 3) { toast('Il faut au moins 3 murs : redessine la pièce'); ed.pts = []; return edDraw(); }
+  p.sk = { pts: P }; p.murs = P.map(() => null); ed.pts = [];
+  touch(); render();
+  toast(P.length + ' murs. Mesure-les dans l\'ordre : le mur à mesurer s\'allume.', 4500);
+  $('[data-wl="0"]')?.focus();
+}
+function edBind() {
+  const svg = $('#ed'), p = pc(); if (!svg || !p) return;
+  if (ed.pid !== p.id) ed = { pid: p.id, pts: [], stroke: null };
+  edDraw();
+  const pt = (e) => { const m = svg.getScreenCTM().inverse(), r = new DOMPoint(e.clientX, e.clientY).matrixTransform(m); return [Math.max(0, Math.min(ED_W, r.x)), Math.max(0, Math.min(ED_H, r.y))]; };
+  svg.addEventListener('pointerdown', (e) => { e.preventDefault(); svg.setPointerCapture(e.pointerId); ed.stroke = [pt(e)]; });
+  svg.addEventListener('pointermove', (e) => {
+    if (!ed.stroke) return;
+    const q = pt(e); if (dist(q, ed.stroke[ed.stroke.length - 1]) > 2) { ed.stroke.push(q); edDraw(); }
+  });
+  const up = (e) => {
+    const s = ed.stroke; ed.stroke = null; if (!s) return;
+    let len = 0; for (let i = 1; i < s.length; i++) len += dist(s[i - 1], s[i]);
+    const ortho = $('#edOrtho')?.checked !== false;
+    if (len < 10) { // une touche : un coin
+      let q = s[0];
+      if (ed.pts.length >= 3 && dist(q, ed.pts[0]) < 18) return edFinish(p, ed.pts);
+      const last = ed.pts[ed.pts.length - 1];
+      if (last && ortho) {
+        const ang = Math.abs(Math.atan2(q[1] - last[1], q[0] - last[0])) * 180 / Math.PI;
+        if (ang < 20 || ang > 160) q = [q[0], last[1]]; else if (Math.abs(ang - 90) < 20) q = [last[0], q[1]];
+      }
+      ed.pts.push(q); return edDraw();
+    }
+    // un trait : on garde les coins
+    const closed = dist(s[0], s[s.length - 1]) < 40;
+    let c = rdp(s, 12);
+    if (closed) c = c.slice(0, -1);
+    if (ed.pts.length && dist(c[0], ed.pts[ed.pts.length - 1]) < 25) c = c.slice(1);
+    const all = ed.pts.concat(c);
+    if ((closed && !ed.pts.length) || (ed.pts.length >= 1 && all.length >= 3 && dist(all[all.length - 1], all[0]) < 25)) {
+      return edFinish(p, closed && !ed.pts.length ? c : all.slice(0, dist(all[all.length - 1], all[0]) < 25 && all.length > 3 ? -1 : undefined));
+    }
+    ed.pts = all; edDraw();
+  };
+  svg.addEventListener('pointerup', up);
+  svg.addEventListener('pointercancel', () => { ed.stroke = null; edDraw(); });
+}
+function editorHtml() {
+  const dots = [];
+  for (let x = 20; x < ED_W; x += 20) for (let y = 20; y < ED_H; y += 20) dots.push(`M${x} ${y}h.01`);
+  return `<div class="edw"><svg id="ed" viewBox="0 0 ${ED_W} ${ED_H}" aria-label="Zone de dessin du croquis"><path class="edg" d="${dots.join('')}"/><g id="edLayer"></g></svg></div>
+    <div class="row" style="margin-top:10px"><button class="btn sm" data-a="edUndo">Annuler le dernier coin</button><button class="btn sm" data-a="edClear">Effacer</button>
+    <button class="btn sm p" data-a="edClose" id="edCloseBtn" disabled>Fermer la pièce</button>
+    <label class="tg"><input type="checkbox" id="edOrtho" checked> Angles droits</label></div>
+    <p class="hint">Dessine le tour de la pièce d'un seul trait avec le doigt : les murs sont redressés tout seuls. Ou touche chaque coin l'un après l'autre, puis touche le premier coin (en orange) pour fermer. Les murs en biais restent possibles si tu décoches « Angles droits ».</p>`;
+}
+function libreHtml(p) {
+  if (!p.sk) return editorHtml();
+  const g = geom(p);
+  return `<div class="skw"></div>
+    <div class="walls">${g.segs.map((s) => {
+      const v = p.murs?.[s.i], ph = s.calc ? '= ' + fmt(+g.info.len[s.i].toFixed(3)) : 'à mesurer';
+      return `<label class="f unit">Mur ${s.k}<input class="m lz" data-wl="${s.i}" inputmode="decimal" value="${fmt(v)}" placeholder="${ph}"></label>`;
+    }).join('')}<label class="f unit">Hauteur sous plafond<input class="m lz" data-pk="h" inputmode="decimal" value="${fmt(p.h)}"></label></div>
+    <div class="row" style="margin-top:8px"><button class="btn sm" data-a="redraw">Redessiner le croquis</button></div>
+    <p class="hint">Mur 1 en haut à gauche, puis dans le sens des aiguilles d'une montre. Un mur sans mesure est calculé si c'est possible (« = »), sinon estimé d'après ton dessin (« ≈ », en pointillés). Les ouvertures se placent depuis le coin gauche du mur, vu de l'intérieur.</p>`;
+}
+function refreshLibre(p) {
+  const g = geom(p);
+  $('.skw').innerHTML = sketch(p); $('#surf').innerHTML = surf(p);
+  for (const s of g.segs) { const el = $(`[data-wl="${s.i}"]`); if (el) el.placeholder = s.calc ? '= ' + fmt(+g.info.len[s.i].toFixed(3)) : 'à mesurer'; }
+  hlWall(document.activeElement);
+}
+function hlWall(el) {
+  const k = el?.dataset?.wl != null ? String(+el.dataset.wl + 1) : null;
+  for (const n of $$('.sk [data-w]')) n.classList.toggle('hl', n.dataset.w === k);
 }
 
 // ---------- Exports ----------
@@ -373,8 +563,8 @@ function dxf(c, unit) {
     ...(left ? [] : ['72', '1', '11', n(x), '21', n(y), '31', '0']));
   let ox = 0, maxW = 0;
   for (const p of c.pieces) {
-    if (!(p.L && p.l)) { text(ox, 1, 0.2, p.nom + ' : dimensions non prises', 'TEXTES', 0, true); ox += 6; continue; }
     const g = geom(p);
+    if (isLibre(p) ? !p.sk : g.est) { text(ox, 1, 0.2, p.nom + ' : dimensions non prises', 'TEXTES', 0, true); ox += 6; continue; }
     for (const w of g.walls) line(ox + w[0], w[1], ox + w[2], w[3], 'MURS');
     for (const q of g.ops) {
       const lay = q.cut ? 'OUVERTURES' : 'EQUIPEMENTS', d = q.cut ? 0 : 0.05;
@@ -386,14 +576,18 @@ function dxf(c, unit) {
       const lx = (q.x1 + q.x2) / 2 + q.nx * 0.3, ly = (q.y1 + q.y2) / 2 + q.ny * 0.3;
       text(ox + lx, ly, 0.08, label(p, q.o, q.i) + ' ' + oDesc(q.o), 'TEXTES');
     }
-    text(ox + g.L / 2, g.W / 2 + 0.1, 0.18, p.nom, 'TEXTES');
-    text(ox + g.L / 2, g.W / 2 - 0.15, 0.11, fmt2(g.L * g.W) + ' m2' + (p.h ? ' - HSP ' + fmt(p.h) : ''), 'TEXTES');
-    text(ox + g.L / 2, g.W + 0.25, 0.12, fmt(p.L), 'COTES');
-    text(ox + g.L + 0.25, g.W / 2, 0.12, fmt(p.l), 'COTES', 90);
+    const [cx, cy] = g.centre;
+    text(ox + cx, cy + 0.1, 0.18, p.nom, 'TEXTES');
+    text(ox + cx, cy - 0.15, 0.11, (g.est ? 'env. ' : '') + fmt2(g.area) + ' m2' + (p.h ? ' - HSP ' + fmt(p.h) : ''), 'TEXTES');
+    for (const s of g.segs) {
+      if (!isLibre(p) && s.k !== 'A' && s.k !== 'B') continue;
+      const ang = upright(Math.atan2(s.y2 - s.y1, s.x2 - s.x1) * 180 / Math.PI);
+      text(ox + (s.x1 + s.x2) / 2 - s.nx * 0.25, (s.y1 + s.y2) / 2 - s.ny * 0.25, 0.12, (s.est ? 'env. ' : '') + fmt(+s.len.toFixed(3)), 'COTES', +ang.toFixed(2));
+    }
     ox += g.L + 1.5; maxW = Math.max(maxW, g.W);
   }
   text(0, maxW + 1, 0.3, c.nom + (c.adresse ? ' - ' + c.adresse : ''), 'TEXTES', 0, true);
-  text(0, maxW + 0.6, 0.12, 'Relevé du ' + (c.date || today()) + ' - unité : ' + unit + ' - pièces rectangulaires, à vérifier', 'TEXTES', 0, true);
+  text(0, maxW + 0.6, 0.12, 'Relevé du ' + (c.date || today()) + ' - unité : ' + unit + ' - à vérifier sur place', 'TEXTES', 0, true);
   const head = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '0', 'ENDSEC',
     '0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', '5',
     ...[['MURS', 7], ['OUVERTURES', 5], ['EQUIPEMENTS', 3], ['COTES', 1], ['TEXTES', 8]].flatMap(([nm, col]) => ['0', 'LAYER', '2', nm, '70', '0', '62', String(col), '6', 'CONTINUOUS']),
@@ -404,8 +598,13 @@ function dxf(c, unit) {
 function csv(c) {
   const r = [['Chantier', 'Pièce', 'Niveau', 'Élément', 'Mur', 'Depuis coin gauche (m)', 'Largeur (m)', 'Hauteur (m)', 'Allège (m)', 'Valeur (m)']];
   for (const p of c.pieces) {
-    r.push([c.nom, p.nom, p.niveau, 'Longueur', 'A/C', '', '', '', '', fmt(p.L)]);
-    r.push([c.nom, p.nom, p.niveau, 'Largeur', 'B/D', '', '', '', '', fmt(p.l)]);
+    if (isLibre(p) && p.sk) {
+      const g = geom(p);
+      g.segs.forEach((s) => r.push([c.nom, p.nom, p.niveau, 'Mur ' + s.k + (s.calc ? ' (calculé)' : s.est ? ' (non mesuré, estimé)' : ''), s.k, '', '', '', '', fmt(+g.info.len[s.i].toFixed(3))]));
+    } else {
+      r.push([c.nom, p.nom, p.niveau, 'Longueur', 'A/C', '', '', '', '', fmt(p.L)]);
+      r.push([c.nom, p.nom, p.niveau, 'Largeur', 'B/D', '', '', '', '', fmt(p.l)]);
+    }
     r.push([c.nom, p.nom, p.niveau, 'Hauteur sous plafond', '', '', '', '', '', fmt(p.h)]);
     p.ouv.forEach((o, i) => r.push([c.nom, p.nom, p.niveau, label(p, o, i) + ' ' + TYPES[o.type], o.mur, fmt(o.dist), fmt(o.larg), fmt(o.haut), fmt(o.all), '']));
     p.mes.forEach((m) => r.push([c.nom, p.nom, p.niveau, m.lib || 'Mesure', '', '', '', '', '', fmt(m.val)]));
@@ -433,8 +632,8 @@ async function report(c) {
   if (c.notes) parts.push(`<p><b>Notes :</b> ${esc(c.notes)}</p>`);
   const ckTodo = CK_CHANTIER.filter((_, i) => !(c.checks || {})[i]);
   if (ckTodo.length) parts.push(`<p class="todo">Points du chantier non vérifiés : ${ckTodo.map(esc).join(' ; ')}</p>`);
-  const tot = c.pieces.reduce((s, p) => s + (p.L && p.l ? p.L * p.l : 0), 0);
-  parts.push(`<table><tr><th>Pièce</th><th>Niveau</th><th>Longueur</th><th>Largeur</th><th>HSP</th><th>Surface</th></tr>${c.pieces.map((p) => `<tr><td>${esc(p.nom)}</td><td>${esc(p.niveau)}</td><td class="r">${fmt(p.L)}</td><td class="r">${fmt(p.l)}</td><td class="r">${fmt(p.h)}</td><td class="r">${p.L && p.l ? fmt2(p.L * p.l) + ' m²' : ''}</td></tr>`).join('')}<tr><th colspan="5">Total</th><th class="r">${fmt2(tot)} m²</th></tr></table>`);
+  const tot = c.pieces.reduce((s, p) => s + (aire(p) || 0), 0);
+  parts.push(`<table><tr><th>Pièce</th><th>Niveau</th><th>Longueur</th><th>Largeur</th><th>HSP</th><th>Surface</th></tr>${c.pieces.map((p) => `<tr><td>${esc(p.nom)}</td><td>${esc(p.niveau)}</td>${isLibre(p) ? `<td colspan="2">Forme libre${p.sk ? ', ' + p.sk.pts.length + ' murs' : ''}</td>` : `<td class="r">${fmt(p.L)}</td><td class="r">${fmt(p.l)}</td>`}<td class="r">${fmt(p.h)}</td><td class="r">${aire(p) != null ? fmt2(aire(p)) + ' m²' : ''}</td></tr>`).join('')}<tr><th colspan="5">Total</th><th class="r">${fmt2(tot)} m²</th></tr></table>`);
   for (const p of c.pieces) {
     const todo = CK_PIECE.filter((_, i) => !(p.checks || {})[i]);
     const ph = c.medias.filter((m) => m.p === p.id && m.k === 'image');
@@ -672,14 +871,14 @@ function touch() { const c = ch(); if (c) c.maj = Date.now(); save(); }
 function norm(c) {
   c.pieces ||= []; c.medias ||= []; c.checks ||= {}; c.maj ||= Date.now();
   for (const k of ['nom', 'adresse', 'client', 'tel', 'date', 'travaux', 'notes']) c[k] ??= '';
-  for (const p of c.pieces) { p.ouv ||= []; p.mes ||= []; p.notes ||= []; p.checks ||= {}; p.niveau ||= 'RDC'; }
+  for (const p of c.pieces) { p.ouv ||= []; p.mes ||= []; p.notes ||= []; p.checks ||= {}; p.niveau ||= 'RDC'; p.forme ||= 'rect'; p.murs ||= []; }
   return c;
 }
 function newPiece(c, nom) {
   let n = nom.trim() || 'Pièce';
   if (c.pieces.some((p) => p.nom === n)) { let i = 2; while (c.pieces.some((p) => p.nom === n + ' ' + i)) i++; n += ' ' + i; }
   const prev = c.pieces[c.pieces.length - 1];
-  const p = { id: uid(), nom: n, niveau: prev?.niveau || 'RDC', L: null, l: null, h: prev?.h ?? null, ouv: [], mes: [], notes: [], checks: {}, debut: Date.now() };
+  const p = { id: uid(), nom: n, niveau: prev?.niveau || 'RDC', forme: 'rect', murs: [], sk: null, L: null, l: null, h: prev?.h ?? null, ouv: [], mes: [], notes: [], checks: {}, debut: Date.now() };
   c.pieces.push(p); touch(); go(c.id, p.id);
 }
 
@@ -708,11 +907,21 @@ main.addEventListener('click', async (e) => {
     case 'rec': return toggleRec();
     case 'dict': return toggleDict();
     case 'media': return openMedia(id);
+    case 'forme': {
+      if (p.forme === b.dataset.f) return;
+      p.forme = b.dataset.f; touch(); render(); return;
+    }
+    case 'edUndo': ed.pts.pop(); return edDraw();
+    case 'edClear': ed.pts = []; return edDraw();
+    case 'edClose': return ed.pts.length >= 3 ? edFinish(p, ed.pts) : toast('Place au moins 3 coins');
+    case 'redraw':
+      if (!p.murs.some((v) => v != null) || await ask('Redessiner le croquis ? Les cotes des murs seront effacées.', 'Redessiner')) { p.sk = null; p.murs = []; touch(); render(); }
+      return;
     case 'trAll': return transcribe(aTranscrire(c.medias).map((m) => m.id));
     case 'trP': return transcribe(aTranscrire(c.medias.filter((m) => m.p === p.id)).map((m) => m.id));
     case 'here': p.debut = Date.now(); touch(); render(); return toast('Heure d\'entrée : ' + hhmm(p.debut));
     case 'addO': {
-      const o = { id: uid(), type: b.dataset.t, mur: p.ouv[p.ouv.length - 1]?.mur || 'A', dist: null, larg: null, haut: null, all: null };
+      const o = { id: uid(), type: b.dataset.t, mur: p.ouv[p.ouv.length - 1]?.mur || wallKeys(p)[0] || 'A', dist: null, larg: null, haut: null, all: null };
       p.ouv.push(o); touch(); render();
       return $(`tr[data-o="${o.id}"] [data-of="dist"]`)?.focus();
     }
@@ -772,13 +981,17 @@ main.addEventListener('change', (e) => {
     const k = el.dataset.pk;
     if (['L', 'l', 'h'].includes(k)) { p[k] = num(el.value); el.value = fmt(p[k]); }
     else { p[k] = el.value; if (k === 'nom') $('#title').textContent = p.nom; }
-    touch(); $('#surf').innerHTML = surf(p); $('.skw').innerHTML = sketch(p); return;
+    touch(); $('#surf').innerHTML = surf(p); if ($('.skw')) $('.skw').innerHTML = sketch(p); return;
+  }
+  if (el.dataset.wl != null) {
+    const i = +el.dataset.wl; p.murs[i] = num(el.value); el.value = fmt(p.murs[i]);
+    touch(); return refreshLibre(p);
   }
   const tr = el.closest('tr');
   if (tr?.dataset.o) {
     const o = p.ouv.find((x) => x.id === tr.dataset.o), k = el.dataset.of;
     if (['dist', 'larg', 'haut', 'all'].includes(k)) { o[k] = num(el.value); el.value = fmt(o[k]); } else o[k] = el.value;
-    touch(); $('.skw').innerHTML = sketch(p); return;
+    touch(); if ($('.skw')) { $('.skw').innerHTML = sketch(p); hlWall(document.activeElement); } return;
   }
   if (tr?.dataset.mm) {
     const m = p.mes.find((x) => x.id === tr.dataset.mm), k = el.dataset.mf;
@@ -788,6 +1001,8 @@ main.addEventListener('change', (e) => {
 });
 
 // Un laser en mode clavier tape la valeur puis « Entrée » : on passe au champ de mesure suivant.
+main.addEventListener('focusin', (e) => hlWall(e.target));
+
 main.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   const el = e.target;

@@ -84,6 +84,28 @@ textarea{min-height:96px;resize:vertical;width:100%}
 .sk .wlb{fill:var(--acc)}
 .sk .ot{fill:var(--plan);font-size:11px}
 
+/* Croquis libre */
+.seg{display:inline-flex;gap:4px;padding:4px;border-radius:14px;background:var(--bg);margin-bottom:12px}
+.seg .btn{border-color:transparent;background:transparent}
+.seg .btn.on{background:var(--card);border-color:var(--line);box-shadow:var(--shadow)}
+.edw{border-radius:14px;overflow:hidden;background:var(--plan-soft);border:2px dashed var(--plan)}
+#ed{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
+#ed .edg{stroke:var(--plan);stroke-width:2.4;stroke-linecap:round;opacity:.35}
+#ed .edl{fill:none;stroke:var(--ink);stroke-width:4;stroke-linejoin:round}
+#ed .eds{fill:none;stroke:var(--acc);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#ed .edp{fill:var(--ink)}
+#ed .edp.first{fill:var(--acc)}
+.tg{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px;min-height:40px;cursor:pointer}
+.tg input{width:22px;height:22px;min-height:0;accent-color:var(--plan)}
+.walls{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:12px}
+.walls .m::placeholder{font-size:15px;font-weight:700;color:var(--plan)}
+.sk .w.hl{stroke:var(--acc);stroke-width:10}
+.sk .wlg.hl .wlb{r:15;fill:var(--plan)}
+.sk .dm{font-size:13px;fill:var(--ink)}
+.sk .dm.cl{fill:var(--plan)}
+.sk .dm.es{fill:var(--mute);font-style:italic}
+.okc{color:var(--ok);font-weight:700}.midc{color:#b86e00;font-weight:700}.badc{color:var(--warn);font-weight:700}
+
 /* Tableaux de saisie (ouvertures, mesures) */
 table.t{width:100%;border-collapse:collapse}
 table.t th{font-size:12px;color:var(--mute);text-align:left;font-weight:700;padding:4px}

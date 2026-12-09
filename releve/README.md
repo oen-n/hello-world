@@ -12,6 +12,10 @@ Une fois ouverte, elle marche sans internet. Les chantiers restent **sur l'appar
 3. **Prendre les cotes** : longueur (murs A et C), largeur (murs B et D), hauteur sous plafond.
    Avec un laser Bluetooth en « mode clavier » (HID), toucher le champ et mesurer : la valeur s'écrit
    et l'appli passe au champ suivant. On peut aussi taper `2,345`, `234,5 cm` ou `2345 mm`.
+   **Pièce en L, décrochements, murs en biais** : choisir **Croquis libre**, dessiner le tour de la pièce
+   d'un trait avec le doigt (les murs sont redressés) ou toucher chaque coin, puis mesurer les murs 1, 2, 3…
+   Le mur à mesurer s'allume sur le croquis. Un ou deux murs sans mesure sont calculés,
+   et l'appli indique l'écart de fermeture : un gros écart veut dire qu'une cote est fausse.
 4. **Ouvertures** : portes, fenêtres, radiateurs… avec le mur, la distance depuis le coin gauche
    (vu de l'intérieur), la largeur, la hauteur et l'allège.
 5. **Photos, vidéos, notes vocales** avec les boutons en bas, ou **Dicter** une note écrite.
@@ -45,6 +49,6 @@ La première fois, l'appli télécharge le modèle (environ 210 Mo pour la versi
 
 ## Limites de cette première version
 
-- Les pièces sont dessinées **rectangulaires** : une pièce en L se fait en deux pièces, ou on ajoute les cotes dans « Autres mesures ».
+- En croquis libre, les angles viennent du dessin (angles droits redressés) : pour un mur en biais, mesurer aussi une diagonale dans « Autres mesures ».
 - Le classement automatique se base sur l'heure enregistrée dans chaque fichier : il faut que l'heure des lunettes et celle de la tablette soient bonnes.
 - Les données ne sont que sur l'appareil : faire une **sauvegarde** de chaque chantier.
