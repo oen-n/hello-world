@@ -79,7 +79,9 @@ textarea{min-height:96px;resize:vertical;width:100%}
 .sk .w{stroke:var(--ink);stroke-width:6;stroke-linecap:square;fill:none}
 .sk .o{stroke:var(--plan);stroke-width:4;fill:none}
 .sk .od{stroke:var(--plan);stroke-width:1.5;fill:none;stroke-dasharray:4 3}
-.sk text{font:700 13px Jakarta,system-ui,sans-serif;fill:var(--ink)}
+.sk text{font:700 13px Jakarta,system-ui,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--plan-soft);stroke-width:4px;stroke-linejoin:round}
+.sk .ct{font-size:15px;stroke:var(--card)}
+.sk .wl{stroke:none}
 .sk .wl{fill:#fff;font-size:12px}
 .sk .wlb{fill:var(--acc)}
 .sk .ot{fill:var(--plan);font-size:11px}

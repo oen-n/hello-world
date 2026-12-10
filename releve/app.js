@@ -419,8 +419,45 @@ function sketch(p) {
     out.push(`<text class="${s.est ? 'dm es' : s.calc ? 'dm cl' : 'dm'}" x="${tx}" y="${ty + 4}" text-anchor="middle" transform="rotate(${ang.toFixed(1)} ${tx} ${ty})">${txt}</text>`);
   }
   const t = g.est ? (libre ? 'Mesure les murs' : 'Mesure la longueur et la largeur') : libre ? fmt2(g.area) + ' m²' : `${fmt(p.L)} × ${fmt(p.l)} m`;
-  out.push(`<text x="${X(g.centre[0])}" y="${Y(g.centre[1]) + 5}" text-anchor="middle">${esc(t)}</text>`);
+  const [tx0, ty0] = freeSpot(g, t.length * 7.5 / sc, sc);
+  out.push(`<text class="ct" x="${X(tx0)}" y="${Y(ty0) + 5}" text-anchor="middle">${esc(t)}</text>`);
   return `<svg class="sk" viewBox="0 0 ${g.L * sc + 2 * m} ${g.W * sc + 2 * m}" role="img" aria-label="Croquis de ${esc(p.nom)}">${out.join('')}</svg>`;
+}
+
+// Place un texte dans la zone la plus dégagée de la pièce : loin des murs, des battants de porte et des repères.
+function freeSpot(g, tw, sc) {
+  const segs = g.segs.map((s) => [s.x1, s.y1, s.x2, s.y2]);
+  for (const q of g.ops) {
+    const lx = (q.x1 + q.x2) / 2 + q.nx * 34 / sc, ly = (q.y1 + q.y2) / 2 + q.ny * 34 / sc;
+    segs.push([lx - 12 / sc, ly, lx + 12 / sc, ly]);
+    if (q.cut && (q.o.type === 'P' || q.o.type === 'PF')) {
+      const len = Math.hypot(q.x2 - q.x1, q.y2 - q.y1);
+      segs.push([q.x1, q.y1, q.x1 + q.nx * len, q.y1 + q.ny * len]);
+    }
+  }
+  const dSeg = (x, y, [x1, y1, x2, y2]) => {
+    const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / l2)) : 0;
+    return Math.hypot(x - x1 - t * dx, y - y1 - t * dy);
+  };
+  const inside = (x, y) => {
+    let r = false;
+    for (let i = 0, j = g.P.length - 1; i < g.P.length; j = i++) {
+      const [xi, yi] = g.P[i], [xj, yj] = g.P[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) r = !r;
+    }
+    return r;
+  };
+  const [cx, cy] = g.centre, size = Math.max(g.L, g.W);
+  let best = [cx, cy], bs = -Infinity;
+  for (let i = 0; i <= 16; i++) for (let j = 0; j <= 16; j++) {
+    const x = g.L * i / 16, y = g.W * j / 16;
+    if (!inside(x, y)) continue;
+    // le texte occupe une largeur tw : on teste son milieu et ses deux bouts
+    const clear = Math.min(...[-tw / 2, 0, tw / 2].flatMap((dx) => segs.map((s) => dSeg(x + dx, y, s))));
+    const score = Math.min(clear, 40 / sc) - 0.08 * Math.hypot(x - cx, y - cy) / size * (40 / sc);
+    if (score > bs) { bs = score; best = [x, y]; }
+  }
+  return best;
 }
 
 // ---------- Éditeur de croquis (au doigt ou au stylet) ----------
