@@ -40,6 +40,16 @@ La première fois, l'appli télécharge le modèle (environ 210 Mo pour la versi
 
 ## Au bureau
 
+**Dossier pour le bureau** (page du chantier) : tout le chantier dans un seul fichier ZIP, à envoyer avec
+« Envoyer » vers Google Drive, OneDrive ou Dropbox (le dossier partagé du bureau). Il contient :
+`rapport.html` (relevé complet avec croquis, photos et métré, à imprimer en PDF), `plan_mm.dxf`,
+`metre.csv` et `cotes.csv` (Excel), `transcriptions.txt`, `medias/` (un dossier par pièce, fichiers renommés
+`Cuisine_01_10h42.jpg`) et `donnees_chantier.json`.
+
+**Métré** : sol, plafond, murs nets (périmètre × hauteur − portes et fenêtres), plinthes (périmètre − portes
+et passages), nombre de portes, fenêtres et radiateurs, par pièce et au total.
+
+
 - **Plan DXF** (mm, cm ou m) : une pièce rectangulaire par pièce, avec les ouvertures et les cotes,
   sur des calques séparés (MURS, OUVERTURES, EQUIPEMENTS, COTES, TEXTES). S'ouvre dans AutoCAD, ArchiCAD, Revit, SketchUp, DraftSight, LibreCAD.
 - **Rapport PDF** : toutes les pièces avec croquis, cotes, notes, photos et points non vérifiés

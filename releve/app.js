@@ -193,11 +193,18 @@ function vChantier(c) {
     </div>
   </div>
   <div class="stackgap">
-    <div class="card"><h2>Exporter</h2>
-      <p class="hint">DXF : les pièces dessinées et cotées, à ouvrir dans AutoCAD, ArchiCAD, Revit, SketchUp, DraftSight… PDF : le relevé complet avec photos, pour le bureau.</p>
+    <div class="card"><h2>Envoyer au bureau</h2>
+      <p class="hint">Tout le chantier dans un seul dossier, rangé et prêt à ouvrir au bureau : rapport complet avec photos, plan DXF, métré et cotes pour Excel, photos et vidéos classées par pièce, transcriptions.</p>
+      <button class="btn p" data-a="dossier">Dossier pour le bureau</button>
+      <p class="hint" style="margin-top:10px">Touche « Envoyer », puis choisis Google Drive, OneDrive ou Dropbox et le dossier partagé du bureau. Au bureau : clic droit sur le fichier, « Extraire tout ».</p>
+    </div>
+    <div class="card"><h2>Métré</h2><div class="scroll">${metreTable(c)}</div>
+      <p class="hint">Murs nets = périmètre × hauteur sous plafond − portes et fenêtres. Plinthes = périmètre − largeur des portes et passages. À vérifier avant un devis.</p></div>
+    <div class="card"><h2>Exports séparés</h2>
+      <p class="hint">DXF : les pièces dessinées et cotées, à ouvrir dans AutoCAD, ArchiCAD, Revit, SketchUp, DraftSight… PDF : le relevé complet avec photos.</p>
       <div class="row"><select id="unit" aria-label="Unité du DXF"><option value="mm">DXF en millimètres</option><option value="cm">DXF en centimètres</option><option value="m">DXF en mètres</option></select>
       <button class="btn b" data-a="dxf">Plan DXF</button></div>
-      <div class="row" style="margin-top:10px"><button class="btn" data-a="pdf">Rapport PDF</button><button class="btn" data-a="csv">Tableau des cotes (CSV)</button><button class="btn" data-a="backup">Sauvegarde complète</button></div>
+      <div class="row" style="margin-top:10px"><button class="btn" data-a="pdf">Rapport PDF</button><button class="btn" data-a="csv">Tableau des cotes (CSV)</button><button class="btn" data-a="metreCsv">Métré (CSV)</button><button class="btn" data-a="backup">Sauvegarde complète</button></div>
     </div>
     <div class="card"><h2>Infos du chantier</h2><div class="fields">
       <label class="f">Nom<input data-ck="nom" value="${esc(c.nom)}"></label>
@@ -663,31 +670,153 @@ async function deliver(blob, name) {
   });
 }
 
-async function report(c) {
-  const imgs = [];
+// paths : chemins des fichiers dans le dossier pour le bureau ; sans paths, les images sont chargées depuis l'appli
+function reportHtml(c, paths) {
   const parts = [`<h1>${esc(c.nom)}</h1><p>${esc(c.adresse)}${c.client ? ' · Client : ' + esc(c.client) : ''}${c.tel ? ' · ' + esc(c.tel) : ''}<br>Visite du ${esc(c.date ? dateFr(c.date + 'T12:00') : dateFr(Date.now()))}${c.travaux ? ' · ' + esc(c.travaux) : ''}</p>`];
-  if (c.notes) parts.push(`<p><b>Notes :</b> ${esc(c.notes)}</p>`);
+  if (c.notes) parts.push(`<p><b>Notes :</b> ${esc(c.notes).replace(/\n/g, '<br>')}</p>`);
   const ckTodo = CK_CHANTIER.filter((_, i) => !(c.checks || {})[i]);
   if (ckTodo.length) parts.push(`<p class="todo">Points du chantier non vérifiés : ${ckTodo.map(esc).join(' ; ')}</p>`);
   const tot = c.pieces.reduce((s, p) => s + (aire(p) || 0), 0);
   parts.push(`<table><tr><th>Pièce</th><th>Niveau</th><th>Longueur</th><th>Largeur</th><th>HSP</th><th>Surface</th></tr>${c.pieces.map((p) => `<tr><td>${esc(p.nom)}</td><td>${esc(p.niveau)}</td>${isLibre(p) ? `<td colspan="2">Forme libre${p.sk ? ', ' + p.sk.pts.length + ' murs' : ''}</td>` : `<td class="r">${fmt(p.L)}</td><td class="r">${fmt(p.l)}</td>`}<td class="r">${fmt(p.h)}</td><td class="r">${aire(p) != null ? fmt2(aire(p)) + ' m²' : ''}</td></tr>`).join('')}<tr><th colspan="5">Total</th><th class="r">${fmt2(tot)} m²</th></tr></table>`);
+  parts.push(`<h2>Métré</h2>${metreTable(c)}<p style="font-size:12px">Murs nets = périmètre × hauteur sous plafond − portes et fenêtres. Plinthes = périmètre − largeur des portes et passages. À vérifier avant un devis.</p>`);
   for (const p of c.pieces) {
     const todo = CK_PIECE.filter((_, i) => !(p.checks || {})[i]);
-    const ph = c.medias.filter((m) => m.p === p.id && m.k === 'image');
-    const others = c.medias.filter((m) => m.p === p.id && m.k !== 'image').length;
-    for (const m of ph) imgs.push(m.id);
-    parts.push(`<div class="pc"><h2>${esc(p.nom)} · ${esc(p.niveau)}</h2><p>${surf(p).replace(/<\/?b>/g, '')}</p>${sketch(p)}
-      ${p.ouv.length ? `<table><tr><th>Repère</th><th>Type</th><th>Mur</th><th>Depuis coin gauche</th><th>Largeur</th><th>Hauteur</th><th>Allège</th></tr>${p.ouv.map((o, i) => `<tr><td>${label(p, o, i)}</td><td>${TYPES[o.type]}</td><td>${o.mur}</td><td class="r">${fmt(o.dist)}</td><td class="r">${fmt(o.larg)}</td><td class="r">${fmt(o.haut)}</td><td class="r">${fmt(o.all)}</td></tr>`).join('')}</table>` : ''}
+    const ph = c.medias.filter((m) => m.p === p.id && m.k === 'image').sort((a, b) => a.t - b.t);
+    const others = c.medias.filter((m) => m.p === p.id && m.k !== 'image').sort((a, b) => a.t - b.t);
+    const img = (m) => paths ? (paths[m.id] ? `<a href="${esc(paths[m.id])}"><img src="${esc(paths[m.id])}" alt="Photo ${hhmm(m.t)}" loading="lazy"></a>` : '') : `<img data-src="${m.id}" alt="">`;
+    parts.push(`<div class="pc"><h2>${esc(p.nom)} · ${esc(p.niveau)}</h2><p>${surf(p).replace(/<\/?(b|span)(\s[^>]*)?>/g, '')}</p>${sketch(p)}
+      ${p.ouv.length ? `<table><tr><th>Repère</th><th>Type</th><th>Mur</th><th>Depuis coin gauche</th><th>Largeur</th><th>Hauteur</th><th>Allège</th></tr>${p.ouv.map((o, i) => `<tr><td>${label(p, o, i)}</td><td>${TYPES[o.type]}</td><td>${esc(o.mur)}</td><td class="r">${fmt(o.dist)}</td><td class="r">${fmt(o.larg)}</td><td class="r">${fmt(o.haut)}</td><td class="r">${fmt(o.all)}</td></tr>`).join('')}</table>` : ''}
       ${p.mes.length ? `<table><tr><th>Mesure</th><th>Valeur (m)</th></tr>${p.mes.map((m) => `<tr><td>${esc(m.lib)}</td><td class="r">${fmt(m.val)}</td></tr>`).join('')}</table>` : ''}
-      ${p.notes.length ? '<p><b>Notes :</b></p><ul>' + p.notes.map((n) => `<li>${esc(n.txt)}</li>`).join('') + '</ul>' : ''}
+      ${p.notes.length ? '<p><b>Notes :</b></p><ul>' + p.notes.slice().sort((x, y) => x.t - y.t).map((n) => `<li>${esc(n.txt)}</li>`).join('') + '</ul>' : ''}
       ${todo.length ? `<p class="todo">Non vérifié : ${todo.map(esc).join(' ; ')}</p>` : ''}
-      ${ph.length ? `<div class="ph">${ph.map((m) => `<img data-src="${m.id}" alt="">`).join('')}</div>` : ''}
-      ${others ? `<p>+ ${others} vidéo(s) / note(s) vocale(s) dans l'appli.</p>` : ''}</div>`);
+      ${ph.length ? `<div class="ph">${ph.map(img).join('')}</div>` : ''}
+      ${others.length ? (paths ? `<p>${others.map((m) => paths[m.id] ? `<a href="${esc(paths[m.id])}">${m.k === 'video' ? 'Vidéo' : 'Note vocale'} de ${hhmm(m.t)}</a>` : '').filter(Boolean).join(' · ')}</p>` : `<p>+ ${others.length} vidéo(s) / note(s) vocale(s) dans l'appli.</p>`) : ''}</div>`);
   }
+  return parts.join('');
+}
+async function report(c) {
   const box = $('#print');
-  box.innerHTML = parts.join('');
+  box.innerHTML = reportHtml(c);
   await Promise.allSettled($$('img[data-src]', box).map(async (im) => { im.src = await mediaUrl(im.dataset.src) || ''; await im.decode(); }));
   window.print();
+}
+
+// ---------- Métré (base d'un devis) ----------
+// Murs nets = périmètre × hauteur − portes et fenêtres. Plinthes = périmètre − largeur des portes et passages.
+const BAIES = ['P', 'F', 'PF', 'B'], PASSAGES = ['P', 'PF', 'B'];
+function metre(p) {
+  const g = geom(p); if (g.est || (isLibre(p) && !p.sk)) return null;
+  let ouv = 0, pass = 0;
+  const nb = {};
+  for (const o of p.ouv) {
+    nb[o.type] = (nb[o.type] || 0) + 1;
+    if (BAIES.includes(o.type) && o.larg && o.haut) ouv += o.larg * o.haut;
+    if (PASSAGES.includes(o.type) && o.larg) pass += o.larg;
+  }
+  const mb = p.h ? g.perim * p.h : null;
+  return { sol: g.area, plafond: g.area, perim: g.perim, mursB: mb, ouv, mursN: mb == null ? null : Math.max(0, mb - ouv), plinthes: Math.max(0, g.perim - pass), portes: nb.P || 0, fenetres: (nb.F || 0) + (nb.PF || 0), radiateurs: nb.R || 0 };
+}
+const METRE_COLS = [['sol', 'Sol (m²)'], ['plafond', 'Plafond (m²)'], ['mursN', 'Murs nets (m²)'], ['plinthes', 'Plinthes (ml)'], ['portes', 'Portes'], ['fenetres', 'Fenêtres'], ['radiateurs', 'Radiateurs']];
+const mfmt = (k, v) => (v == null ? '' : ['portes', 'fenetres', 'radiateurs'].includes(k) ? String(v) : fmt2(v));
+function metreRows(c) {
+  const rows = c.pieces.map((p) => ({ p, m: metre(p) })), tot = {};
+  for (const [k] of METRE_COLS) tot[k] = rows.reduce((s, r) => s + (r.m?.[k] || 0), 0);
+  return { rows, tot };
+}
+function metreTable(c) {
+  const { rows, tot } = metreRows(c);
+  return `<table class="mt"><thead><tr><th>Pièce</th>${METRE_COLS.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>${rows.map(({ p, m }) =>
+    `<tr><td>${esc(p.nom)}</td>${m ? METRE_COLS.map(([k]) => `<td class="r">${mfmt(k, m[k]) || (k === 'mursN' ? 'HSP ?' : '')}</td>`).join('') : `<td colspan="${METRE_COLS.length}">Dimensions à prendre</td>`}</tr>`).join('')}
+    <tr class="tot"><th>Total</th>${METRE_COLS.map(([k]) => `<th class="r">${mfmt(k, tot[k])}</th>`).join('')}</tr></tbody></table>`;
+}
+function metreCsv(c) {
+  const { rows, tot } = metreRows(c);
+  const r = [['Pièce', 'Niveau', ...METRE_COLS.map(([, l]) => l), 'Périmètre (ml)', 'Hauteur (m)', 'Murs bruts (m²)', 'Portes et fenêtres (m²)']];
+  for (const { p, m } of rows) r.push([p.nom, p.niveau, ...(m ? METRE_COLS.map(([k]) => mfmt(k, m[k])) : METRE_COLS.map(() => '')), m ? fmt2(m.perim) : '', fmt(p.h), m?.mursB != null ? fmt2(m.mursB) : '', m ? fmt2(m.ouv) : '']);
+  r.push(['Total', '', ...METRE_COLS.map(([k]) => mfmt(k, tot[k]))]);
+  return toCsv(r);
+}
+const toCsv = (r) => '\ufeff' + r.map((l) => l.map((v) => /[;"\n]/.test(v ?? '') ? '"' + String(v).replace(/"/g, '""') + '"' : (v ?? '')).join(';')).join('\r\n');
+
+// ---------- Fichier ZIP (sans compression : photos et vidéos le sont déjà) ----------
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+async function crc32(blob) {
+  let c = 0xffffffff;
+  for (let o = 0; o < blob.size; o += 8 << 20) {
+    const u = new Uint8Array(await blob.slice(o, o + (8 << 20)).arrayBuffer());
+    for (let i = 0; i < u.length; i++) c = CRC_T[(c ^ u[i]) & 255] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+async function zip(files, onProg) {
+  const enc = new TextEncoder(), parts = [], central = [], d = new Date();
+  const dt = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dd = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  let off = 0;
+  for (const [i, f] of files.entries()) {
+    const blob = f.data instanceof Blob ? f.data : new Blob([f.data]), name = enc.encode(f.name), crc = await crc32(blob), size = blob.size;
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(10, dt, true); h.setUint16(12, dd, true);
+    h.setUint32(14, crc, true); h.setUint32(18, size, true); h.setUint32(22, size, true); h.setUint16(26, name.length, true);
+    const ce = new DataView(new ArrayBuffer(46));
+    ce.setUint32(0, 0x02014b50, true); ce.setUint16(4, 20, true); ce.setUint16(6, 20, true); ce.setUint16(8, 0x0800, true); ce.setUint16(12, dt, true); ce.setUint16(14, dd, true);
+    ce.setUint32(16, crc, true); ce.setUint32(20, size, true); ce.setUint32(24, size, true); ce.setUint16(28, name.length, true); ce.setUint32(42, off, true);
+    parts.push(h.buffer, name, blob); central.push(ce.buffer, name);
+    off += 30 + name.length + size;
+    onProg?.(i + 1, files.length);
+  }
+  const cs = central.reduce((s, x) => s + x.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, e.buffer], { type: 'application/zip' });
+}
+
+// ---------- Dossier pour le bureau ----------
+const RCSS = `:root{--card:#fff;--ink:#15191c;--plan:#1d4fc4;--plan-soft:#e3eafb;--acc:#f2651b;--mute:#5d666d}
+body{font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#15191c;max-width:980px;margin:0 auto;padding:24px}
+h1{font-size:28px;margin:0 0 4px}h2{font-size:20px;margin:30px 0 8px;padding-bottom:4px;border-bottom:3px solid #f2651b}
+table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border:1px solid #c8ced2;padding:4px 8px;text-align:left;font-size:14px}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+.todo{color:#b3261e;font-weight:700}.ph{display:flex;flex-wrap:wrap;gap:6px}.ph img{width:220px;height:165px;object-fit:cover;border-radius:6px}
+.sk{max-width:560px;width:100%;height:auto;background:#e3eafb;border-radius:10px;display:block;margin:8px 0}
+.sk .w{stroke:#15191c;stroke-width:6;stroke-linecap:square;fill:none}.sk .o{stroke:#1d4fc4;stroke-width:4;fill:none}.sk .od{stroke:#1d4fc4;stroke-width:1.5;fill:none;stroke-dasharray:4 3}
+.sk text{font:700 13px system-ui,sans-serif;fill:#15191c;paint-order:stroke;stroke:#e3eafb;stroke-width:4px;stroke-linejoin:round}.sk .ct{font-size:15px;stroke:#fff}
+.sk .wl{fill:#fff;font-size:12px;stroke:none}.sk .wlb{fill:#f2651b}.sk .ot{fill:#1d4fc4;font-size:11px}.sk .dm.cl{fill:#1d4fc4}.sk .dm.es{fill:#5d666d;font-style:italic}
+.pc{break-inside:avoid-page}a{color:#1d4fc4}@media print{body{padding:0}}`;
+const slug = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '') || 'piece';
+const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/wav': 'wav' };
+const extOf = (m, b) => (/\.(\w{2,4})$/.exec(m.nom || '')?.[1] || EXT[(b.type || '').split(';')[0]] || 'bin').toLowerCase();
+
+async function dossier(c) {
+  const base = fname(c, 'x').slice(0, -2), files = [], paths = {};
+  const dirs = c.pieces.map((p, i) => [p.id, pad(i + 1) + '_' + slug(p.nom)]).concat([[null, '00_Non_classes']]);
+  for (const [pid, dir] of dirs) {
+    let n = 0;
+    for (const m of c.medias.filter((x) => (x.p || null) === pid).sort((a, b) => a.t - b.t)) {
+      const b = await DB.mget(m.id); if (!b) continue;
+      const nm = `${dir.slice(3)}_${pad(++n)}_${hhmm(m.t).replace(':', 'h')}.${extOf(m, b)}`;
+      paths[m.id] = `medias/${dir}/${nm}`;
+      files.push({ name: `${base}/medias/${dir}/${nm}`, data: b });
+    }
+  }
+  const tr = c.medias.filter((m) => m.tr?.text).sort((a, b) => a.t - b.t)
+    .map((m) => `${paths[m.id] || m.nom} (${c.pieces.find((p) => p.id === m.p)?.nom || 'non classé'}, ${hhmm(m.t)})\r\n${m.tr.text}\r\n`);
+  files.unshift(
+    { name: `${base}/LISEZ-MOI.txt`, data: [
+      `Relevé de chantier : ${c.nom}`, c.adresse ? `Adresse : ${c.adresse}` : null, c.client ? `Client : ${c.client}${c.tel ? ' (' + c.tel + ')' : ''}` : null, `Visite du ${c.date || today()}`, '',
+      'rapport.html            Le relevé complet (croquis, cotes, notes, photos, métré). S\'ouvre dans un navigateur ; Ctrl+P pour un PDF.',
+      'plan_mm.dxf             Les pièces dessinées et cotées, en millimètres (AutoCAD, ArchiCAD, Revit, SketchUp, DraftSight, LibreCAD…).',
+      'metre.csv               Surfaces de sol, plafond, murs nets, plinthes, nombre d\'ouvertures (Excel).',
+      'cotes.csv               Toutes les cotes prises sur place (Excel).',
+      tr.length ? 'transcriptions.txt      Ce qui a été dit dans les vidéos et les notes vocales.' : null,
+      'medias/                 Photos, vidéos et vocaux, un dossier par pièce, dans l\'ordre de la visite.',
+      'donnees_chantier.json   Les données brutes du relevé (sans les fichiers).',
+    ].filter((x) => x != null).join('\r\n') + '\r\n' },
+    { name: `${base}/rapport.html`, data: `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.nom)} – relevé</title><style>${RCSS}</style></head><body>${reportHtml(c, paths)}</body></html>` },
+    { name: `${base}/plan_mm.dxf`, data: dxf(c, 'mm') },
+    { name: `${base}/metre.csv`, data: metreCsv(c) },
+    { name: `${base}/cotes.csv`, data: csv(c) },
+    ...(tr.length ? [{ name: `${base}/transcriptions.txt`, data: '\ufeff' + tr.join('\r\n') }] : []),
+    { name: `${base}/donnees_chantier.json`, data: JSON.stringify({ app: 'releve-chantier', v: 1, chantier: c }, null, 1) },
+  );
+  return zip(files, (i, n) => job(`Préparation du dossier : ${i} fichier${i > 1 ? 's' : ''} sur ${n}`));
 }
 
 async function backup(c) {
@@ -987,6 +1116,14 @@ main.addEventListener('click', async (e) => {
     case 'dxf': { const u = $('#unit').value; return deliver(new Blob([dxf(c, u)], { type: 'application/dxf' }), fname(c, 'dxf').replace('.dxf', '_' + u + '.dxf')); }
     case 'csv': return deliver(new Blob([csv(c)], { type: 'text/csv' }), fname(c, 'csv'));
     case 'pdf': return report(c);
+    case 'metreCsv': return deliver(new Blob([metreCsv(c)], { type: 'text/csv' }), fname(c, 'csv').replace('.csv', '_metre.csv'));
+    case 'dossier': {
+      if (busy) return toast('Attends la fin de la transcription');
+      let z;
+      try { z = await dossier(c); } catch (er) { job(null); return toast('Dossier impossible : ' + er.message, 6000); }
+      job(null);
+      return deliver(z, fname(c, 'zip'));
+    }
     case 'backup': toast('Préparation de la sauvegarde…'); return deliver(await backup(c), fname(c, 'json'));
   }
 });
@@ -1038,7 +1175,13 @@ main.addEventListener('change', (e) => {
 });
 
 // Un laser en mode clavier tape la valeur puis « Entrée » : on passe au champ de mesure suivant.
-main.addEventListener('focusin', (e) => hlWall(e.target));
+// Une case de mesure déjà remplie est sélectionnée : la nouvelle mesure du laser remplace l'ancienne au lieu de s'y ajouter.
+main.addEventListener('focusin', (e) => {
+  hlWall(e.target);
+  if (e.target.classList?.contains('m')) try { e.target.select(); } catch (er) { /* champ non sélectionnable */ }
+});
+// Un toucher place le curseur après la sélection : on resélectionne (le laser n'écrit qu'après).
+main.addEventListener('click', (e) => { if (e.target.classList?.contains('m') && e.target.selectionStart === e.target.selectionEnd) try { e.target.select(); } catch (er) { /* idem */ } });
 
 main.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
