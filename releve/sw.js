@@ -1,5 +1,5 @@
 // Service worker du relevé de chantier : l'appli s'ouvre sans réseau (sous-sol, campagne…).
-const CACHE = "releve-v5";
+const CACHE = "releve-v6";
 const SHELL = ["./", "index.html", "style.css", "app.js", "transcribe-worker.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "../malin/fonts/plus-jakarta-sans.woff2"];
 
 self.addEventListener("install", (e) => {

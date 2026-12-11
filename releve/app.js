@@ -154,6 +154,8 @@ function vHome() {
       <label class="f">Nom du chantier<input id="nNom" placeholder="Ex. Rénovation maison Martin" autocomplete="off"></label>
       <label class="f">Adresse<input id="nAdr" placeholder="Rue, ville" autocomplete="off"></label>
       <label class="f">Client<input id="nCli" autocomplete="off"></label>
+      <label class="f">Commune<input id="nCom" placeholder="Ex. Mende" autocomplete="off"></label>
+      <label class="f">N° de chantier (registre du bureau)<input id="nNum" value="${esc(nextNum())}" autocomplete="off"></label>
     </div>
     <div class="row" style="margin-top:12px"><button class="btn p" data-a="newC">Créer le chantier</button></div></div>
     ${list ? `<div class="list">${list}</div>` : `<div class="card empty"><b>Aucun chantier pour l'instant</b>Crée ton premier chantier ci-dessus, puis ajoute les pièces au fur et à mesure de la visite.</div>`}
@@ -195,8 +197,9 @@ function vChantier(c) {
   <div class="stackgap">
     <div class="card"><h2>Envoyer au bureau</h2>
       <p class="hint">Tout le chantier dans un seul dossier, rangé et prêt à ouvrir au bureau : rapport complet avec photos, plan DXF, métré et cotes pour Excel, photos et vidéos classées par pièce, transcriptions.</p>
+      <p class="hint">Nom du dossier : <b>${esc(dossierNom(c))}</b>${c.num ? '' : ' <span class="todo">(mets le n° du registre dans « Infos du chantier »)</span>'}</p>
       <button class="btn p" data-a="dossier">Dossier pour le bureau</button>
-      <p class="hint" style="margin-top:10px">Touche « Envoyer », puis choisis Google Drive, OneDrive ou Dropbox et le dossier partagé du bureau. Au bureau : clic droit sur le fichier, « Extraire tout ».</p>
+      <p class="hint" style="margin-top:10px">Touche « Envoyer », puis choisis Google Drive, OneDrive ou Dropbox et le dossier partagé du bureau. Au bureau : clic droit sur le fichier, « Extraire tout », et comme destination choisir <b>LEFORT\\01_CHANTIERS\\${esc((c.num || today()).slice(0, 4))}</b> : le relevé se range tout seul dans le dossier du chantier. <a href="../bureau/" target="_blank" rel="noopener">Kit de classement du bureau</a></p>
     </div>
     <div class="card"><h2>Métré</h2><div class="scroll">${metreTable(c)}</div>
       <p class="hint">Murs nets = périmètre × hauteur sous plafond − portes et fenêtres. Plinthes = périmètre − largeur des portes et passages. À vérifier avant un devis.</p></div>
@@ -210,6 +213,8 @@ function vChantier(c) {
       <label class="f">Nom<input data-ck="nom" value="${esc(c.nom)}"></label>
       <label class="f">Adresse<input data-ck="adresse" value="${esc(c.adresse)}"></label>
       <label class="f">Client<input data-ck="client" value="${esc(c.client)}"></label>
+      <label class="f">Commune<input data-ck="commune" value="${esc(c.commune)}"></label>
+      <label class="f">N° de chantier (registre du bureau)<input data-ck="num" value="${esc(c.num)}" placeholder="${esc(nextNum())}"></label>
       <label class="f">Téléphone du client<input data-ck="tel" type="tel" value="${esc(c.tel)}"></label>
       <label class="f">Date de la visite<input data-ck="date" type="date" value="${esc(c.date)}"></label>
       <label class="f">Type de travaux<input data-ck="travaux" value="${esc(c.travaux)}" placeholder="Rénovation, extension, neuf…"></label>
@@ -672,7 +677,7 @@ async function deliver(blob, name) {
 
 // paths : chemins des fichiers dans le dossier pour le bureau ; sans paths, les images sont chargées depuis l'appli
 function reportHtml(c, paths) {
-  const parts = [`<h1>${esc(c.nom)}</h1><p>${esc(c.adresse)}${c.client ? ' · Client : ' + esc(c.client) : ''}${c.tel ? ' · ' + esc(c.tel) : ''}<br>Visite du ${esc(c.date ? dateFr(c.date + 'T12:00') : dateFr(Date.now()))}${c.travaux ? ' · ' + esc(c.travaux) : ''}</p>`];
+  const parts = [`<h1>${c.num ? esc(c.num) + ' · ' : ''}${esc(c.nom)}</h1><p>${esc(c.adresse)}${c.client ? ' · Client : ' + esc(c.client) : ''}${c.tel ? ' · ' + esc(c.tel) : ''}<br>Visite du ${esc(c.date ? dateFr(c.date + 'T12:00') : dateFr(Date.now()))}${c.travaux ? ' · ' + esc(c.travaux) : ''}</p>`];
   if (c.notes) parts.push(`<p><b>Notes :</b> ${esc(c.notes).replace(/\n/g, '<br>')}</p>`);
   const ckTodo = CK_CHANTIER.filter((_, i) => !(c.checks || {})[i]);
   if (ckTodo.length) parts.push(`<p class="todo">Points du chantier non vérifiés : ${ckTodo.map(esc).join(' ; ')}</p>`);
@@ -760,6 +765,7 @@ async function zip(files, onProg) {
     const ce = new DataView(new ArrayBuffer(46));
     ce.setUint32(0, 0x02014b50, true); ce.setUint16(4, 20, true); ce.setUint16(6, 20, true); ce.setUint16(8, 0x0800, true); ce.setUint16(12, dt, true); ce.setUint16(14, dd, true);
     ce.setUint32(16, crc, true); ce.setUint32(20, size, true); ce.setUint32(24, size, true); ce.setUint16(28, name.length, true); ce.setUint32(42, off, true);
+    if (f.name.endsWith('/')) ce.setUint32(38, 0x10, true); // dossier (vide)
     parts.push(h.buffer, name, blob); central.push(ce.buffer, name);
     off += 30 + name.length + size;
     onProg?.(i + 1, files.length);
@@ -784,8 +790,42 @@ const slug = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').r
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/wav': 'wav' };
 const extOf = (m, b) => (/\.(\w{2,4})$/.exec(m.nom || '')?.[1] || EXT[(b.type || '').split(';')[0]] || 'bin').toLowerCase();
 
+// Classement du bureau Lefort : un chantier = un n° = un dossier « N°_CLIENT_Commune » avec toujours les mêmes sous-dossiers
+// (mêmes noms que scripts/build_bureau.py). L'appli remplit 01_Releve_Etat_des_lieux ; les autres sont créés vides.
+const SOUS_DOSSIERS = [
+  ['01_Releve_Etat_des_lieux', 'Relevé (rapport, plan, métré, cotes), photos avant travaux'],
+  ['02_Plans_Permis_Etudes', 'Plans, permis, études'], ['03_Devis', 'Devis V1, V2… et devis signé'],
+  ['04_Commandes_Fournisseurs', 'Commandes, livraisons, locations'], ['05_Sous-traitants', 'Contrats, factures, attestations'],
+  ['06_Suivi_Chantier', 'Planning, photos pendant, comptes rendus, avenants'], ['07_Factures_Paiements', 'Acomptes, situations, facture finale'],
+  ['08_Reception_Garanties', 'PV de réception, photos après, fiches techniques'], ['09_Client_Admin_Aides', 'Échanges client, TVA réduite, aides'],
+];
+const up = (s) => slug(s).toUpperCase();
+const capw = (s) => slug(s).replace(/_/g, '-');
+function nextNum() {
+  const y = String(new Date().getFullYear()), re = new RegExp('^' + y + '-(\\d+)');
+  const n = Math.max(0, ...S.chantiers.map((c) => +(re.exec(c.num || '') || [])[1] || 0));
+  return y + '-' + String(n + 1).padStart(3, '0');
+}
+function dossierNom(c) {
+  const parts = [c.num ? slug(c.num) : (c.date || today()) + '_SANS-NUMERO', c.client ? up(c.client) : (c.nom ? up(c.nom) : 'CLIENT'), c.commune ? capw(c.commune) : null];
+  return parts.filter(Boolean).join('_').slice(0, 80);
+}
+function ficheHtml(c) {
+  const { tot } = metreRows(c), R = '01_Releve_Etat_des_lieux/';
+  const info = [['N° de chantier', c.num || 'à demander au bureau'], ['Client', c.client], ['Téléphone', c.tel], ['Adresse', c.adresse], ['Commune', c.commune],
+    ['Travaux', c.travaux], ['Visite', c.date ? dateFr(c.date + 'T12:00') : ''], ['Pièces relevées', String(c.pieces.length)],
+    ['Surface au sol', fmt2(tot.sol || 0) + ' m²'], ['Murs nets', fmt2(tot.mursN || 0) + ' m²']].filter(([, v]) => v);
+  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(dossierNom(c))}</title><style>${RCSS}.box{background:#fff4cc;border-radius:10px;padding:10px 14px}</style></head><body>
+<h1>${esc(c.nom)}</h1><p>${esc(dossierNom(c))}</p>
+<table>${info.map(([k, v]) => `<tr><th style="width:200px">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>
+${c.notes ? `<p><b>Notes :</b> ${esc(c.notes).replace(/\n/g, '<br>')}</p>` : ''}
+<h2>Relevé</h2><ul><li><a href="${R}rapport.html">Rapport complet (croquis, cotes, photos, métré)</a></li><li><a href="${R}metre.csv">Métré (Excel)</a> · <a href="${R}cotes.csv">Cotes (Excel)</a> · <a href="${R}plan_mm.dxf">Plan DXF</a></li><li><a href="${R}medias/">Photos et vidéos par pièce</a></li></ul>
+<h2>Dossiers du chantier</h2><ul>${SOUS_DOSSIERS.map(([d, t]) => `<li><a href="${d}/">${d.replace(/_/g, ' ')}</a> : ${esc(t)}</li>`).join('')}</ul>
+<p class="box">Registre du bureau : ligne <b>${esc(c.num || '?')}</b>, statut « 2-Visite faite », visite le ${esc(c.date || today())}.</p></body></html>`;
+}
+
 async function dossier(c) {
-  const base = fname(c, 'x').slice(0, -2), files = [], paths = {};
+  const base = dossierNom(c), R = `${base}/${SOUS_DOSSIERS[0][0]}`, files = [], paths = {};
   const dirs = c.pieces.map((p, i) => [p.id, pad(i + 1) + '_' + slug(p.nom)]).concat([[null, '00_Non_classes']]);
   for (const [pid, dir] of dirs) {
     let n = 0;
@@ -793,14 +833,17 @@ async function dossier(c) {
       const b = await DB.mget(m.id); if (!b) continue;
       const nm = `${dir.slice(3)}_${pad(++n)}_${hhmm(m.t).replace(':', 'h')}.${extOf(m, b)}`;
       paths[m.id] = `medias/${dir}/${nm}`;
-      files.push({ name: `${base}/medias/${dir}/${nm}`, data: b });
+      files.push({ name: `${R}/medias/${dir}/${nm}`, data: b });
     }
   }
   const tr = c.medias.filter((m) => m.tr?.text).sort((a, b) => a.t - b.t)
     .map((m) => `${paths[m.id] || m.nom} (${c.pieces.find((p) => p.id === m.p)?.nom || 'non classé'}, ${hhmm(m.t)})\r\n${m.tr.text}\r\n`);
   files.unshift(
-    { name: `${base}/LISEZ-MOI.txt`, data: [
-      `Relevé de chantier : ${c.nom}`, c.adresse ? `Adresse : ${c.adresse}` : null, c.client ? `Client : ${c.client}${c.tel ? ' (' + c.tel + ')' : ''}` : null, `Visite du ${c.date || today()}`, '',
+    { name: `${base}/00_FICHE_CHANTIER.html`, data: ficheHtml(c) },
+    ...SOUS_DOSSIERS.slice(1).map(([d]) => ({ name: `${base}/${d}/`, data: '' })),
+    { name: `${R}/LISEZ-MOI.txt`, data: [
+      `Relevé de chantier : ${c.nom}`, c.num ? `N° de chantier : ${c.num}` : null, c.adresse ? `Adresse : ${c.adresse}` : null, c.client ? `Client : ${c.client}${c.tel ? ' (' + c.tel + ')' : ''}` : null, `Visite du ${c.date || today()}`, '',
+      '../00_FICHE_CHANTIER.html  La fiche du chantier, avec les liens vers tous ses dossiers.',
       'rapport.html            Le relevé complet (croquis, cotes, notes, photos, métré). S\'ouvre dans un navigateur ; Ctrl+P pour un PDF.',
       'plan_mm.dxf             Les pièces dessinées et cotées, en millimètres (AutoCAD, ArchiCAD, Revit, SketchUp, DraftSight, LibreCAD…).',
       'metre.csv               Surfaces de sol, plafond, murs nets, plinthes, nombre d\'ouvertures (Excel).',
@@ -809,12 +852,12 @@ async function dossier(c) {
       'medias/                 Photos, vidéos et vocaux, un dossier par pièce, dans l\'ordre de la visite.',
       'donnees_chantier.json   Les données brutes du relevé (sans les fichiers).',
     ].filter((x) => x != null).join('\r\n') + '\r\n' },
-    { name: `${base}/rapport.html`, data: `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.nom)} – relevé</title><style>${RCSS}</style></head><body>${reportHtml(c, paths)}</body></html>` },
-    { name: `${base}/plan_mm.dxf`, data: dxf(c, 'mm') },
-    { name: `${base}/metre.csv`, data: metreCsv(c) },
-    { name: `${base}/cotes.csv`, data: csv(c) },
-    ...(tr.length ? [{ name: `${base}/transcriptions.txt`, data: '\ufeff' + tr.join('\r\n') }] : []),
-    { name: `${base}/donnees_chantier.json`, data: JSON.stringify({ app: 'releve-chantier', v: 1, chantier: c }, null, 1) },
+    { name: `${R}/rapport.html`, data: `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.nom)} – relevé</title><style>${RCSS}</style></head><body>${reportHtml(c, paths)}</body></html>` },
+    { name: `${R}/plan_mm.dxf`, data: dxf(c, 'mm') },
+    { name: `${R}/metre.csv`, data: metreCsv(c) },
+    { name: `${R}/cotes.csv`, data: csv(c) },
+    ...(tr.length ? [{ name: `${R}/transcriptions.txt`, data: '﻿' + tr.join('\r\n') }] : []),
+    { name: `${R}/donnees_chantier.json`, data: JSON.stringify({ app: 'releve-chantier', v: 1, chantier: c }, null, 1) },
   );
   return zip(files, (i, n) => job(`Préparation du dossier : ${i} fichier${i > 1 ? 's' : ''} sur ${n}`));
 }
@@ -1036,7 +1079,7 @@ async function transcribe(ids) {
 function touch() { const c = ch(); if (c) c.maj = Date.now(); save(); }
 function norm(c) {
   c.pieces ||= []; c.medias ||= []; c.checks ||= {}; c.maj ||= Date.now();
-  for (const k of ['nom', 'adresse', 'client', 'tel', 'date', 'travaux', 'notes']) c[k] ??= '';
+  for (const k of ['nom', 'adresse', 'client', 'tel', 'date', 'travaux', 'notes', 'num', 'commune']) c[k] ??= '';
   for (const p of c.pieces) { p.ouv ||= []; p.mes ||= []; p.notes ||= []; p.checks ||= {}; p.niveau ||= 'RDC'; p.forme ||= 'rect'; p.murs ||= []; }
   return c;
 }
@@ -1056,7 +1099,7 @@ main.addEventListener('click', async (e) => {
     case 'newC': {
       const nom = $('#nNom').value.trim();
       if (!nom) { $('#nNom').focus(); return toast('Donne un nom au chantier'); }
-      const nc = norm({ id: uid(), nom, adresse: $('#nAdr').value.trim(), client: $('#nCli').value.trim(), date: today() });
+      const nc = norm({ id: uid(), nom, adresse: $('#nAdr').value.trim(), client: $('#nCli').value.trim(), commune: $('#nCom').value.trim(), num: $('#nNum').value.trim(), date: today() });
       S.chantiers.push(nc); save();
       try { navigator.storage?.persist?.(); } catch (er) { /* facultatif */ }
       return go(nc.id);
@@ -1122,7 +1165,7 @@ main.addEventListener('click', async (e) => {
       let z;
       try { z = await dossier(c); } catch (er) { job(null); return toast('Dossier impossible : ' + er.message, 6000); }
       job(null);
-      return deliver(z, fname(c, 'zip'));
+      return deliver(z, dossierNom(c) + '.zip');
     }
     case 'backup': toast('Préparation de la sauvegarde…'); return deliver(await backup(c), fname(c, 'json'));
   }

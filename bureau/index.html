@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classement du bureau – Lefort</title>
+<meta name="robots" content="noindex, nofollow">
+<style>
+body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#15191c;background:#f4f6f7;margin:0}
+main{max-width:820px;margin:0 auto;padding:24px 18px 48px}
+h1{font-size:28px;margin:0 0 6px}h2{font-size:20px;margin:0 0 8px}
+.lead{color:#5d666d;margin:0 0 20px}
+.card{background:#fff;border-radius:16px;padding:18px 20px;margin:14px 0;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.btn{display:inline-block;background:#f2651b;color:#fff;text-decoration:none;font-weight:700;border-radius:12px;padding:12px 18px;margin:6px 8px 0 0}
+.btn.s{background:#1d4fc4}.btn.g{background:#15191c}
+ol li,ul li{margin:5px 0}code{background:#eef1f3;padding:1px 5px;border-radius:4px;font-size:.92em}
+pre{background:#15191c;color:#e8ecef;border-radius:12px;padding:14px;overflow:auto;font-size:13.5px;line-height:1.45}
+</style>
+</head>
+<body>
+<main>
+<h1>Classement du bureau Lefort</h1>
+<p class="lead">Un chantier = un numéro = un dossier, du premier appel du client à la fin de la garantie décennale. Tout est relié par le registre.</p>
+
+<div class="card"><h2>1. Installer le classement (une seule fois)</h2>
+<p>Télécharge le kit, fais clic droit, « Extraire tout », et place le dossier <code>LEFORT</code> dans le dossier partagé du bureau (OneDrive, Google Drive, Dropbox ou serveur).</p>
+<a class="btn" href="Kit_Classement_Lefort.zip" download>Télécharger le kit complet</a>
+<a class="btn s" href="REGISTRE_CHANTIERS.xlsx" download>Registre seul (Excel)</a>
+<a class="btn g" href="regles.html" target="_blank" rel="noopener">Règles à imprimer</a>
+<pre>LEFORT/
+  REGISTRE_CHANTIERS.xlsx        tous les chantiers, leur statut, un lien vers chaque dossier
+  00_REGLES_DE_CLASSEMENT.html   à imprimer et afficher
+  01_CHANTIERS/
+    2026/
+      2026-014_DUPONT_Mende/
+        00_FICHE_CHANTIER.html   client, adresse, métré, liens vers tout
+        01_Releve_Etat_des_lieux   ← rempli par l'appli Relevé
+        02_Plans_Permis_Etudes
+        03_Devis
+        04_Commandes_Fournisseurs
+        05_Sous-traitants
+        06_Suivi_Chantier
+        07_Factures_Paiements
+        08_Reception_Garanties
+        09_Client_Admin_Aides
+    _MODELE_DOSSIER_CHANTIER/    à copier pour un nouveau chantier
+  02_ENTREPRISE_ADMIN/           assurances, décennale, Kbis, URSSAF, RGE / Qualibat, banque, comptable
+  03_FOURNISSEURS/               tarifs, fiches techniques
+  04_PERSONNEL/                  contrats, habilitations, plannings, sécurité
+  05_MATERIEL_VEHICULES/         véhicules, vérification des échafaudages, outillage
+  06_MODELES/                    devis types, courriers, PV de réception
+  07_ARCHIVES/                   chantiers soldés, par année (garder 10 ans)
+  99_A_CLASSER/                  la boîte d'arrivée, vidée chaque soir</pre>
+</div>
+
+<div class="card"><h2>2. Un nouveau client appelle</h2>
+<ol>
+<li>Dans le registre, prendre le <b>prochain n°</b> (onglet « Tableau de bord ») et remplir une ligne.</li>
+<li>Copier <code>_MODELE_DOSSIER_CHANTIER</code> dans <code>01_CHANTIERS/2026</code> et le renommer <code>N°_CLIENT_Commune</code>. La colonne « Dossier » du registre l'ouvre ensuite en un clic.</li>
+<li>Dans l'appli <a href="../releve/">Relevé de chantier</a>, mettre le même n°, le client et la commune.</li>
+</ol></div>
+
+<div class="card"><h2>3. En arrivant au bureau (10 minutes)</h2>
+<ol>
+<li>Les dossiers envoyés par la tablette : « Extraire tout » avec comme destination <code>LEFORT\01_CHANTIERS\2026</code>. Le relevé se range tout seul dans le bon chantier.</li>
+<li>Photos du téléphone, papiers scannés, pièces jointes des mails : dans le bon chantier, sinon dans <code>99_A_CLASSER</code>.</li>
+<li>Registre : statut, dates, montants, « Prochaine action ».</li>
+<li>Avant de partir : <code>99_A_CLASSER</code> vide.</li>
+</ol>
+<p>Noms de fichiers : <code>AAAA-MM-JJ_Type_Description</code>, par exemple <code>2026-03-12_Devis_V2_ITE_facade_nord.pdf</code>.</p>
+</div>
+</main>
+</body>
+</html>
