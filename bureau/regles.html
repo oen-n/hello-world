@@ -1,0 +1,28 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Règles de classement – Lefort</title><style>body{font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#15191c;max-width:860px;margin:0 auto;padding:24px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:26px 0 8px;padding-bottom:4px;border-bottom:3px solid #f2651b}
+li{margin:4px 0}code{background:#eef1f3;padding:1px 5px;border-radius:4px}.box{background:#fff4cc;border-radius:10px;padding:10px 14px}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #c8ced2;padding:5px 8px;text-align:left;vertical-align:top}a{color:#1d4fc4}
+@media print{body{padding:0}}</style></head><body>
+<h1>Règles de classement du bureau Lefort</h1><p>À imprimer et afficher au bureau. Une seule règle d'or : <b>un chantier = un numéro = un dossier</b>, du premier appel jusqu'à la fin de la garantie décennale.</p>
+<h2>1. Un nouveau client appelle</h2><ol>
+<li>Ouvrir <code>REGISTRE_CHANTIERS.xlsx</code>, prendre le <b>prochain n°</b> (onglet Tableau de bord) et remplir une ligne.</li>
+<li>Copier <code>01_CHANTIERS/_MODELE_DOSSIER_CHANTIER</code> dans <code>01_CHANTIERS/2026</code> et le renommer <code>N°_CLIENT_Commune</code> (ex. <code>2026-014_DUPONT_Mende</code>).</li>
+<li>Sur la tablette, dans l'appli Relevé, mettre le <b>même n°</b>, le client et la commune : le dossier qu'elle envoie aura le même nom.</li></ol>
+<h2>2. Ce qu'on met dans le dossier d'un chantier</h2><table><tr><th>Sous-dossier</th><th>Contenu</th></tr><tr><td><code>01_Releve_Etat_des_lieux</code></td><td>Relevé de l'appli (rapport, plan DXF, métré, cotes), photos AVANT travaux.</td></tr><tr><td><code>02_Plans_Permis_Etudes</code></td><td>Plans, permis de construire / déclaration préalable, étude de sol, béton, thermique, DTU utiles.</td></tr><tr><td><code>03_Devis</code></td><td>Devis numérotés V1, V2… ; le devis signé est renommé « SIGNE ».</td></tr><tr><td><code>04_Commandes_Fournisseurs</code></td><td>Bons de commande, confirmations, bons de livraison, location (échafaudage, nacelle, benne).</td></tr><tr><td><code>05_Sous-traitants</code></td><td>Contrats, devis et factures des sous-traitants, leurs attestations (décennale, URSSAF).</td></tr><tr><td><code>06_Suivi_Chantier</code></td><td>Planning, photos PENDANT les travaux, comptes rendus, avenants, travaux supplémentaires.</td></tr><tr><td><code>07_Factures_Paiements</code></td><td>Acomptes, situations, facture finale, preuves de paiement, retenue de garantie.</td></tr><tr><td><code>08_Reception_Garanties</code></td><td>PV de réception, réserves et levée, photos APRÈS, fiches techniques des produits posés (isolant, enduit, tuiles…), DOE.</td></tr><tr><td><code>09_Client_Admin_Aides</code></td><td>Échanges avec le client, attestation de TVA réduite, dossiers d'aides (MaPrimeRénov', CEE, RGE), courriers.</td></tr></table>
+<h2>3. Nommer les fichiers</h2><p><code>AAAA-MM-JJ_Type_Description</code>, sans accents ni espaces :</p><ul>
+<li><code>2026-03-12_Devis_V2_ITE_facade_nord.pdf</code></li><li><code>2026-04-02_Commande_Point_P_isolant.pdf</code></li>
+<li><code>2026-05-20_Facture_Acompte_30pc.pdf</code></li><li><code>2026-06-30_PV_Reception_SIGNE.pdf</code></li></ul>
+<p>La date devant : les fichiers se rangent tout seuls dans l'ordre.</p>
+<h2>4. En arrivant au bureau (10 minutes)</h2><ol>
+<li>Dossiers envoyés par la tablette : « Extraire tout » en choisissant comme destination <code>01_CHANTIERS\2026</code> (effacer la fin du chemin proposé par Windows). Le ZIP a déjà le bon nom et les bons sous-dossiers : il complète le dossier du chantier.</li>
+<li>Photos du téléphone, papiers scannés, mails : dans le bon chantier, sinon dans <code>99_A_CLASSER</code>. <b>Rien ne reste sur le bureau de l'ordinateur.</b></li>
+<li>Registre : mettre à jour statut, dates, montants et « Prochaine action ».</li>
+<li>Vider <code>99_A_CLASSER</code> avant de partir.</li></ol>
+<h2>5. Chantier terminé</h2><p>Quand il est <b>soldé</b> (tout encaissé, réserves levées) : déplacer le dossier dans <code>07_ARCHIVES/année</code>.
+Garder <b>au moins 10 ans</b> (garantie décennale) : PV de réception, factures, fiches techniques, photos avant / après.</p>
+<h2>Les dossiers de l'entreprise</h2><ul>
+<li><code>01_CHANTIERS</code> tous les chantiers, par année</li><li><code>02_ENTREPRISE_ADMIN</code> assurances, Kbis, URSSAF, RGE / Qualibat, banque, comptable</li>
+<li><code>03_FOURNISSEURS</code> tarifs, fiches techniques</li><li><code>04_PERSONNEL</code> contrats, habilitations, plannings, sécurité</li>
+<li><code>05_MATERIEL_VEHICULES</code> véhicules, vérifications d'échafaudage, outillage</li><li><code>06_MODELES</code> devis types, courriers, PV de réception</li>
+<li><code>07_ARCHIVES</code> chantiers soldés</li><li><code>99_A_CLASSER</code> la boîte d'arrivée, vide chaque soir</li></ul>
+</body></html>

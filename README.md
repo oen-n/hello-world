@@ -123,3 +123,19 @@ Un joueur crée la partie (son navigateur sert de serveur, il garde la page ouve
 | `mairie/ia.js` | L'IA du jeu (Claude via le SDK officiel `mairie/vendor/anthropic-sdk.js`, ou IA simple sans clé) |
 | `mairie/net.js` | Réseau (hôte / joueurs) |
 | `mairie/app.js`, `index.html`, `style.css` | Interface et carte |
+
+---
+
+# 🗂️ Classement du bureau Lefort (dossier `bureau/`)
+
+En ligne : `https://oen-n.github.io/hello-world/bureau/`. Un chantier = un numéro = un dossier, du premier appel à la fin de la décennale.
+
+| Fichier | Rôle |
+|---|---|
+| `bureau/index.html` | Mode d'emploi et téléchargements |
+| `bureau/Kit_Classement_Lefort.zip` | L'arborescence complète `LEFORT/` à mettre dans le dossier partagé (chantiers, admin, fournisseurs, personnel, matériel, modèles, archives, à classer) |
+| `bureau/REGISTRE_CHANTIERS.xlsx` | Une ligne par chantier : statut en couleur, montants, prochaine action, lien « Ouvrir » vers le dossier, tableau de bord et prochain n° |
+| `bureau/regles.html` | Règles de classement à imprimer |
+| `scripts/build_bureau.py` | Régénère ces fichiers (`python3 scripts/build_bureau.py`) |
+
+L'appli Relevé crée ses dossiers avec les mêmes noms (`SOUS_DOSSIERS` dans `releve/app.js`) : changer les deux ensemble.

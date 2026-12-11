@@ -41,10 +41,13 @@ La première fois, l'appli télécharge le modèle (environ 210 Mo pour la versi
 ## Au bureau
 
 **Dossier pour le bureau** (page du chantier) : tout le chantier dans un seul fichier ZIP, à envoyer avec
-« Envoyer » vers Google Drive, OneDrive ou Dropbox (le dossier partagé du bureau). Il contient :
-`rapport.html` (relevé complet avec croquis, photos et métré, à imprimer en PDF), `plan_mm.dxf`,
-`metre.csv` et `cotes.csv` (Excel), `transcriptions.txt`, `medias/` (un dossier par pièce, fichiers renommés
-`Cuisine_01_10h42.jpg`) et `donnees_chantier.json`.
+« Envoyer » vers Google Drive, OneDrive ou Dropbox (le dossier partagé du bureau). Il suit le classement du bureau
+(voir `bureau/`) : un dossier `N°_CLIENT_Commune` (ex. `2026-014_DUPONT_Mende`, n° pris dans le registre du bureau)
+avec `00_FICHE_CHANTIER.html` (client, adresse, métré, liens vers tout) et les 9 sous-dossiers du chantier.
+Le relevé est dans `01_Releve_Etat_des_lieux` : `rapport.html` (relevé complet avec croquis, photos et métré,
+à imprimer en PDF), `plan_mm.dxf`, `metre.csv` et `cotes.csv` (Excel), `transcriptions.txt`, `medias/`
+(un dossier par pièce, fichiers renommés `Cuisine_01_10h42.jpg`) et `donnees_chantier.json`.
+Au bureau : « Extraire tout » avec comme destination `LEFORT\01_CHANTIERS\<année>`.
 
 **Métré** : sol, plafond, murs nets (périmètre × hauteur − portes et fenêtres), plinthes (périmètre − portes
 et passages), nombre de portes, fenêtres et radiateurs, par pièce et au total.
