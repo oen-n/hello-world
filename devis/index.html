@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Devis – Lefort</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#15191c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../releve/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../releve/icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Devis">
+<link rel="stylesheet" href="../releve/style.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <button class="back" id="back" hidden aria-label="Retour">‹</button>
+  <div class="ttl"><small id="crumb">Devis Lefort</small><h1 id="title">Mes devis</h1></div>
+  <span class="save" id="save" aria-live="polite"></span>
+</header>
+<main id="main"></main>
+<div class="ov" id="ov" hidden><div class="ovbox" role="dialog" aria-modal="true"><div id="ovbody"></div></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<div id="print" aria-hidden="true"></div>
+<input type="file" id="fCsv" accept=".csv,text/csv" hidden>
+<input type="file" id="fJson" accept=".json,application/json" hidden>
+<script src="app.js"></script>
+</body>
+</html>

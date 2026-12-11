@@ -107,6 +107,8 @@ const ch = () => S.chantiers.find((c) => c.id === cur.c);
 const pc = () => ch()?.pieces.find((p) => p.id === cur.p);
 function go(c, p) { location.hash = c ? '#/' + c + (p ? '/' + p : '') : '#/'; }
 function route() {
+  // Une cote tapée puis « Retour » sans quitter la case : on l'enregistre avant de changer de page
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   const [, c, p] = location.hash.split('/');
   cur = { c: c || null, p: p || null };
   if (cur.c && !ch()) cur = { c: null, p: null };
@@ -201,6 +203,9 @@ function vChantier(c) {
       <button class="btn p" data-a="dossier">Dossier pour le bureau</button>
       <p class="hint" style="margin-top:10px">Touche « Envoyer », puis choisis Google Drive, OneDrive ou Dropbox et le dossier partagé du bureau. Au bureau : clic droit sur le fichier, « Extraire tout », et comme destination choisir <b>LEFORT\\01_CHANTIERS\\${esc((c.num || today()).slice(0, 4))}</b> : le relevé se range tout seul dans le dossier du chantier. <a href="../bureau/" target="_blank" rel="noopener">Kit de classement du bureau</a></p>
     </div>
+    <div class="card"><h2>Devis</h2>
+      <p class="hint">Ouvre un devis avec le client, le n° de chantier et le métré de ce relevé : il reste à choisir les ouvrages dans tes tarifs.</p>
+      <button class="btn p" data-a="devis">Faire le devis</button></div>
     <div class="card"><h2>Métré</h2><div class="scroll">${metreTable(c)}</div>
       <p class="hint">Murs nets = périmètre × hauteur sous plafond − portes et fenêtres. Plinthes = périmètre − largeur des portes et passages. À vérifier avant un devis.</p></div>
     <div class="card"><h2>Exports séparés</h2>
@@ -1166,6 +1171,12 @@ main.addEventListener('click', async (e) => {
       try { z = await dossier(c); } catch (er) { job(null); return toast('Dossier impossible : ' + er.message, 6000); }
       job(null);
       return deliver(z, dossierNom(c) + '.zip');
+    }
+    case 'devis': {
+      const { rows, tot } = metreRows(c), pick = (m) => Object.fromEntries(METRE_COLS.map(([k]) => [k, m?.[k] ? Math.round(m[k] * 100) / 100 : 0]));
+      localStorage.setItem('devis-import', JSON.stringify({ num: c.num, client: c.client, tel: c.tel, adresse: c.adresse, commune: c.commune, nom: c.nom, travaux: c.travaux,
+        metre: { tot: pick(tot), pieces: rows.filter((r) => r.m).map(({ p, m }) => ({ nom: p.nom, ...pick(m) })) } }));
+      location.href = '../devis/#import'; return;
     }
     case 'backup': toast('Préparation de la sauvegarde…'); return deliver(await backup(c), fname(c, 'json'));
   }

@@ -128,6 +128,9 @@ def regles():
 <li>Copier <code>01_CHANTIERS/_MODELE_DOSSIER_CHANTIER</code> dans <code>01_CHANTIERS/{YEAR}</code> et le renommer <code>N°_CLIENT_Commune</code> (ex. <code>{YEAR}-014_DUPONT_Mende</code>).</li>
 <li>Sur la tablette, dans l'appli Relevé, mettre le <b>même n°</b>, le client et la commune : le dossier qu'elle envoie aura le même nom.</li></ol>
 <h2>2. Ce qu'on met dans le dossier d'un chantier</h2><table><tr><th>Sous-dossier</th><th>Contenu</th></tr>{rows}</table>
+<h2>Devis</h2><p>Avec l'appli Devis (bouton « Faire le devis » dans le Relevé). Le PDF est déjà bien nommé : le ranger dans <code>03_Devis</code>.
+Une modification demandée par le client = une nouvelle version (V2, V3…), on ne modifie jamais un devis envoyé. Le devis signé est renommé avec <code>SIGNE</code> à la fin.
+Reporter le montant HT et le statut dans le registre.</p>
 <h2>3. Nommer les fichiers</h2><p><code>AAAA-MM-JJ_Type_Description</code>, sans accents ni espaces :</p><ul>
 <li><code>{YEAR}-03-12_Devis_V2_ITE_facade_nord.pdf</code></li><li><code>{YEAR}-04-02_Commande_Point_P_isolant.pdf</code></li>
 <li><code>{YEAR}-05-20_Facture_Acompte_30pc.pdf</code></li><li><code>{YEAR}-06-30_PV_Reception_SIGNE.pdf</code></li></ul>

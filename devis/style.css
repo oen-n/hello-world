@@ -1,0 +1,56 @@
+/* Devis : complète le style du relevé (../releve/style.css). */
+.lg{width:100%;border-collapse:collapse}
+.lg th{font-size:12px;color:var(--mute);text-align:left;padding:4px 6px;border-bottom:2px solid var(--line)}
+.lg td{padding:4px 3px;vertical-align:top;border-bottom:1px solid var(--line)}
+.lg input,.lg select,.lg textarea{width:100%;min-height:42px;padding:8px;font-size:15px}
+.lg textarea{min-height:42px;height:42px;resize:vertical}
+.lg .n{text-align:right;font-variant-numeric:tabular-nums}
+.lg .tot{text-align:right;font-weight:800;white-space:nowrap;padding-top:14px}
+.lg tr.lot td{background:var(--acc-soft);border-bottom:0}
+.lg tr.lot input{font-weight:800;text-transform:uppercase}
+.lg tr.zero .pu input{border-color:var(--warn)}
+.lg .act{white-space:nowrap}
+.lg .act .btn{min-height:36px;padding:4px 8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:2px solid var(--plan);color:var(--plan);background:var(--plan-soft);border-radius:999px;padding:6px 12px;font-weight:700;cursor:pointer;font-size:14px}
+.totals{margin-left:auto;max-width:420px}
+.totals div{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-variant-numeric:tabular-nums}
+.totals .big{font-size:20px;font-weight:800;border-top:2px solid var(--ink);margin-top:4px;padding-top:6px}
+.warnbox{background:var(--acc-soft);border-left:5px solid var(--acc);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:14px}
+.bib{max-height:60vh;overflow:auto}
+.bib button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:10px 6px;cursor:pointer}
+.bib button small{color:var(--mute)}
+.bib h4{margin:12px 0 4px;font-size:13px;text-transform:uppercase;color:var(--acc)}
+.scrollx{overflow-x:auto}
+@media (max-width:760px){
+  .lg thead{display:none}
+  .lg tr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;padding:8px 0;border-bottom:2px solid var(--line)}
+  .lg td{border:0}
+  .lg td.des{grid-column:1/-1}
+  .lg tr.lot td:first-child{grid-column:1/-1}
+}
+#print{display:none}
+@media print{
+  @page{size:A4;margin:12mm}
+  body{background:#fff}
+  .top,main,.toast,.ov{display:none!important}
+  #print{display:block;color:#000;font:11px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+}
+#print .hd{display:flex;justify-content:space-between;gap:20px;margin-bottom:14px}
+#print .ent b{font-size:18px}
+#print .cli{border:1px solid #999;border-radius:6px;padding:8px 12px;min-width:260px}
+#print h1{font-size:18px;margin:6px 0 2px}
+#print table{width:100%;border-collapse:collapse;margin:8px 0}
+#print th,#print td{border-bottom:1px solid #ccc;padding:4px 5px;text-align:left;vertical-align:top}
+#print th{background:#eee;font-size:10px;text-transform:uppercase}
+#print .r{text-align:right;white-space:nowrap}
+#print .lot td{font-weight:800;background:#f6f6f6;text-transform:uppercase}
+#print .st td{font-style:italic}
+#print .tt{width:300px;margin-left:auto}
+#print .tt td{border:0;padding:2px 5px}
+#print .tt .big td{font-weight:800;font-size:13px;border-top:2px solid #000}
+#print .ment{font-size:9.5px;color:#333;margin-top:10px}
+#print .sig{display:flex;gap:16px;margin-top:14px;break-inside:avoid}
+#print .sig div{flex:1;border:1px solid #999;border-radius:6px;padding:8px;min-height:110px}
+.lg td select{min-width:92px}
+.lg td input.n{min-width:96px}
