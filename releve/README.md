@@ -18,8 +18,17 @@ Une fois ouverte, elle marche sans internet. Les chantiers restent **sur l'appar
    et l'appli indique l'écart de fermeture : un gros écart veut dire qu'une cote est fausse.
 4. **Ouvertures** : portes, fenêtres, radiateurs… avec le mur, la distance depuis le coin gauche
    (vu de l'intérieur), la largeur, la hauteur et l'allège.
-5. **Photos, vidéos, notes vocales** avec les boutons en bas, ou **Dicter** une note écrite.
-6. **Cocher la checklist** « À ne pas oublier » de chaque pièce et celle du chantier.
+5. **Équipements** : sous le croquis, choisir Prise, Interrupteur, Point lumineux, Arrivée d'eau,
+   Évacuation, Gaz, VMC… puis toucher le croquis à l'endroit voulu. Près d'un mur, le repère se colle au mur
+   (distance depuis le coin gauche estimée d'après le dessin) ; au milieu, c'est un plafonnier ou un point au sol.
+   Toucher un repère pour noter sa hauteur, sa distance exacte au laser, une note, ou le supprimer.
+   Ils sortent dans le rapport, le DXF (calque EQUIPEMENTS) et le tableau des cotes.
+6. **Photos, vidéos, notes vocales** avec les boutons en bas, ou **Dicter** une note écrite.
+7. **Cocher la checklist** « À ne pas oublier » de chaque pièce et celle du chantier.
+8. **Avant de partir**, toucher **J'ai fini la visite** (en haut du chantier) : l'appli liste ce qui manque,
+   pièce par pièce. En rouge ce qui est indispensable (mur pas mesuré, pièce qui ne se referme pas,
+   ouverture sans mur), en orange ce qui est à vérifier (hauteur sous plafond, cotes d'ouverture,
+   pièce sans photo, checklist), en gris ce qui peut se faire au bureau. « Ouvrir » mène à la pièce.
 
 ## Lunettes connectées
 
