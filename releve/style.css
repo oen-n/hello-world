@@ -186,3 +186,24 @@ table.mt tr.tot th{color:var(--ink);font-size:14px;border-bottom:0}
   #print .todo{color:#b3261e;font-weight:700}
   @page{margin:14mm}
 }
+
+/* Équipements sur le croquis */
+.sk .eqt{fill:#fff;font-size:10px;stroke:none;pointer-events:none}
+.sk .eq{cursor:pointer}
+.skw.placing .sk{cursor:crosshair;outline:3px solid var(--acc);outline-offset:-3px}
+.eqbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}
+.eqbar b{width:100%;font-size:15px}
+.eqb i,.eqc i{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 4px;border-radius:12px;color:#fff;font:700 10px/1 system-ui,sans-serif;font-style:normal}
+.eqb.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.eqb .n{margin-left:4px}
+.eql{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+
+/* Avant de partir */
+.visit.fin span{color:#d6dde1}
+.ovbox h3{font-size:16px;margin:14px 0 6px;display:flex;align-items:center;gap:10px;justify-content:space-between}
+.vf{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.vf li{padding:8px 10px;border-radius:10px;border-left:5px solid;font-size:15px}
+.vf li span{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.vf .vr{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 9%,transparent)}.vf .vr span{color:var(--warn)}
+.vf .vo{border-color:#d08c00;background:color-mix(in srgb,#d08c00 10%,transparent)}.vf .vo span{color:#b86e00}
+.vf .vi{border-color:var(--line)}.vf .vi span{color:var(--mute)}

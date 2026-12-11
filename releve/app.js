@@ -30,6 +30,12 @@ const PRESETS = ['Entrée', 'Séjour', 'Cuisine', 'Chambre', 'Salle de bain', 'W
 const NIVEAUX = ['Sous-sol', 'RDC', 'R+1', 'R+2', 'R+3', 'Combles', 'Extérieur'];
 const TYPES = { P: 'Porte', F: 'Fenêtre', PF: 'Porte-fenêtre', B: 'Baie / passage', R: 'Radiateur', T: 'Tableau élec.', O: 'Autre' };
 const MURS = ['A', 'B', 'C', 'D'];
+// Équipements posés sur le croquis : [nom, repère dessiné, couleur]
+const EQ = {
+  PC: ['Prise', 'PC', '#d08c00'], INT: ['Interrupteur', 'I', '#d08c00'], PL: ['Point lumineux', 'PL', '#d08c00'], RJ: ['Prise réseau / TV', 'RJ', '#d08c00'],
+  TE: ['Tableau électrique', 'TE', '#d08c00'], EAU: ['Arrivée d\'eau', 'E', '#1d7fd6'], EV: ['Évacuation', 'EV', '#1d7fd6'], GAZ: ['Gaz', 'G', '#c2410c'],
+  VMC: ['Ventilation (VMC, grille)', 'V', '#14875a'], AU: ['Autre', '?', '#5d666d'],
+};
 const CK_PIECE = ['Les 4 murs et le plafond photographiés', 'Hauteur sous plafond mesurée', 'Toutes les ouvertures cotées (largeur, hauteur, allège)', 'Sens d\'ouverture des portes noté', 'Prises, interrupteurs, points lumineux', 'Chauffage (radiateurs, sol chauffant)', 'Arrivées et évacuations d\'eau', 'Ventilation (VMC, grilles)', 'État des murs, sol et plafond', 'Poutres, retombées, gaines, coffres'];
 const CK_CHANTIER = ['Accès, stationnement, livraison', 'Compteur et tableau électrique', 'Compteur d\'eau et vanne générale', 'Gaz (compteur, chaudière)', 'Murs porteurs repérés', 'Niveaux, marches, différences de hauteur', 'Façades, toiture, gouttières', 'Terrain, limites, mitoyenneté', 'Diagnostics (amiante, plomb) demandés', 'Contacts du client vérifiés'];
 
@@ -113,7 +119,7 @@ function route() {
   cur = { c: c || null, p: p || null };
   if (cur.c && !ch()) cur = { c: null, p: null };
   if (cur.p && !pc()) cur.p = null;
-  stopRec(); stopDict();
+  stopRec(); stopDict(); place = null;
   render();
   window.scrollTo(0, 0);
 }
@@ -136,7 +142,7 @@ async function hydrate() {
     const u = await mediaUrl(el.dataset.src);
     if (u) el.src = u;
   }
-  for (const el of $$('.skw')) el.innerHTML = sketch(pc());
+  for (const el of $$('.skw')) { el.innerHTML = sketch(pc()); el.classList.toggle('placing', !!place); }
   edBind();
 }
 
@@ -175,8 +181,10 @@ function vChantier(c) {
       <div class="tags"><span class="tag">${p.ouv.length} ouverture${p.ouv.length > 1 ? 's' : ''}</span><span class="tag">${nM} média${nM > 1 ? 's' : ''}</span>
       <span class="tag ${todo ? 'todo' : 'ok'}">${todo ? todo + ' à vérifier' : 'Complet'}</span>${p.debut ? `<span class="tag">Entrée ${hhmm(p.debut)}</span>` : ''}</div></button>`;
   }).join('');
-  const loose = c.medias.filter((m) => !m.p);
-  return `<div class="grid2">
+  const loose = c.medias.filter((m) => !m.p), v = verif(c), nR = v.filter((x) => x.lvl === 'r').length, nO = v.filter((x) => x.lvl === 'o').length;
+  return `<div class="visit fin"><b>Fini ?</b><span>${!c.pieces.length ? 'Ajoute les pièces au fur et à mesure de la visite.' : nR + nO ? `${nR ? nR + ' chose' + (nR > 1 ? 's' : '') + ' à faire absolument' : ''}${nR && nO ? ', ' : ''}${nO ? nO + ' à vérifier' : ''} avant de partir.` : 'Tout semble complet.'}</span>
+    <button class="btn" data-a="fini">J'ai fini la visite</button></div>
+  <div class="grid2">
   <div class="stackgap">
     <div class="card"><h2>Pièces <span class="n">${c.pieces.length}</span></h2>
       <p class="hint">Crée la pièce en entrant dedans : l'heure d'entrée sert à ranger tout seul les photos et vidéos des lunettes.</p>
@@ -265,7 +273,7 @@ function vPiece(c, p) {
       <div class="surf" id="surf">${surf(p)}</div>
       <p class="hint" style="margin-top:10px">Avec un laser Bluetooth en « mode clavier » : touche un champ, vise, mesure. La valeur s'écrit et le champ suivant s'ouvre.</p>
     </div>
-    ${libre ? '' : `<div class="card"><h2>Croquis</h2><div class="skw"></div>
+    ${libre ? '' : `<div class="card"><h2>Croquis</h2><div class="skw"></div><div id="eqw">${eqBar(p)}</div>
       <p class="hint">Mur A en haut, puis B, C, D dans le sens des aiguilles d'une montre. Les ouvertures se placent depuis le coin gauche du mur, vu de l'intérieur de la pièce. Pour une pièce en L ou avec des décrochements, choisis « Croquis libre ».</p></div>`}
     <div class="card"><h2>Ouvertures et éléments <span class="n">${p.ouv.length}</span></h2>
       ${p.ouv.length ? `<div class="scroll"><table class="t stack"><thead><tr><th>Type</th><th>Mur</th><th>Depuis coin gauche</th><th>Largeur</th><th>Hauteur</th><th>Allège</th><th></th></tr></thead><tbody>${ouv}</tbody></table></div>` : '<p class="hint">Portes, fenêtres, radiateurs, tableau électrique…</p>'}
@@ -291,6 +299,71 @@ function vPiece(c, p) {
   </div></div>
   <div class="bar"><button class="btn p" data-a="photo">Photo</button><button class="btn p" data-a="video">Vidéo</button>
     <button class="btn" data-a="rec" id="recBtn">Note vocale</button><button class="btn" data-a="nextP">+ Pièce suivante</button></div>`;
+}
+
+// ---------- « J'ai fini la visite » : tout ce qui manque avant de quitter le chantier ----------
+// lvl : r = à faire absolument (le plan est faux ou impossible sans), o = à vérifier, i = pour info (peut se faire au bureau)
+function verif(c) {
+  const out = [], add = (p, lvl, msg) => out.push({ p, lvl, msg });
+  if (!c.pieces.length) add(null, 'r', 'Aucune pièce relevée');
+  const ckc = CK_CHANTIER.filter((_, i) => !(c.checks || {})[i]);
+  if (ckc.length) add(null, 'o', 'Checklist du chantier : ' + ckc.join(' ; '));
+  if (!c.tel) add(null, 'o', 'Téléphone du client');
+  if (!c.adresse) add(null, 'o', 'Adresse du chantier');
+  const loose = c.medias.filter((m) => !m.p).length;
+  if (loose) add(null, 'o', `${loose} photo${loose > 1 ? 's' : ''} ou vidéo${loose > 1 ? 's' : ''} non classée${loose > 1 ? 's' : ''} (à ranger dans les pièces)`);
+  if (!c.num) add(null, 'i', 'N° de chantier à demander au bureau');
+  const nTr = aTranscrire(c.medias).length;
+  if (nTr) add(null, 'i', `${nTr} fichier${nTr > 1 ? 's' : ''} pas encore transcrit${nTr > 1 ? 's' : ''} (possible plus tard, en Wi-Fi)`);
+  for (const p of c.pieces) {
+    const libre = isLibre(p), keys = wallKeys(p);
+    if (libre && !p.sk) add(p, 'r', 'Croquis à dessiner');
+    else if (libre) {
+      const g = geom(p), est = g.segs.filter((s) => s.est).map((s) => s.k), f = g.info?.ferm;
+      if (est.length) add(p, 'r', (est.length > 1 ? 'Murs à mesurer : ' : 'Mur à mesurer : ') + est.join(', '));
+      if (f != null && f >= 0.02) add(p, f >= 0.06 ? 'r' : 'o', `La pièce ne se referme pas (écart ${(f * 100).toFixed(1).replace('.', ',')} cm) : remesure les murs`);
+    } else {
+      const miss = [!p.L && 'longueur', !p.l && 'largeur'].filter(Boolean);
+      if (miss.length) add(p, 'r', miss.join(' et ').replace(/^./, (x) => x.toUpperCase()) + ' à mesurer');
+    }
+    if (!p.h) add(p, 'o', 'Hauteur sous plafond');
+    p.ouv.forEach((o, i) => {
+      const lb = label(p, o, i), cut = !['R', 'T', 'O'].includes(o.type);
+      if (!keys.includes(o.mur)) add(p, 'r', `${lb} : mur à choisir`);
+      const m = [o.dist == null && 'position (depuis le coin gauche)', o.larg == null && 'largeur', cut && o.haut == null && 'hauteur', o.type === 'F' && o.all == null && 'allège'].filter(Boolean);
+      if (m.length) add(p, 'o', `${lb} ${TYPES[o.type].toLowerCase()} : ${m.join(', ')}`);
+    });
+    const eqNoH = p.eq.filter((e) => e.h == null && !['PL', 'VMC'].includes(e.t)).length, eqAppr = p.eq.filter((e) => e.mur != null && e.dm == null).length;
+    if (eqNoH) add(p, 'i', `${eqNoH} équipement${eqNoH > 1 ? 's' : ''} sans hauteur`);
+    if (eqAppr) add(p, 'i', `${eqAppr} équipement${eqAppr > 1 ? 's' : ''} placé${eqAppr > 1 ? 's' : ''} à l'œil (distance non mesurée)`);
+    if (!c.medias.some((m) => m.p === p.id && m.k !== 'audio')) add(p, 'o', 'Aucune photo ni vidéo');
+    const ck = CK_PIECE.filter((_, i) => !(p.checks || {})[i]);
+    if (ck.length) add(p, 'o', 'À ne pas oublier : ' + ck.join(' ; '));
+  }
+  return out;
+}
+function finiVisite(c) {
+  const v = verif(c), L = { r: 'À faire absolument', o: 'À vérifier', i: 'Pour info' };
+  const grp = (items) => `<ul class="vf">${items.sort((a, b) => 'roi'.indexOf(a.lvl) - 'roi'.indexOf(b.lvl)).map((x) => `<li class="v${x.lvl}"><span>${L[x.lvl]}</span>${esc(x.msg)}</li>`).join('')}</ul>`;
+  const parts = [];
+  const gen = v.filter((x) => !x.p);
+  if (gen.length) parts.push(`<h3>Chantier</h3>${grp(gen)}`);
+  for (const p of c.pieces) {
+    const it = v.filter((x) => x.p === p);
+    if (it.length) parts.push(`<h3>${esc(p.nom)} <button class="btn sm" data-d="p" data-id="${p.id}">Ouvrir</button></h3>${grp(it)}`);
+  }
+  const nR = v.filter((x) => x.lvl === 'r').length, nO = v.filter((x) => x.lvl === 'o').length;
+  const head = !v.length || (!nR && !nO) ? '<p class="okc" style="font-size:18px">Tout est complet ✓ Tu peux partir.</p>'
+    : `<p class="${nR ? 'badc' : 'midc'}" style="font-size:17px">${nR ? `${nR} chose${nR > 1 ? 's' : ''} à faire avant de partir` : 'Rien de bloquant'}${nO ? ` · ${nO} à vérifier` : ''}</p>`;
+  dialog(`<h2>Avant de partir</h2>${head}${parts.join('')}
+    <div class="row" style="margin-top:14px">${nR ? '' : '<button class="btn p" data-d="send">Envoyer au bureau</button>'}<button class="btn" data-d="x">${nR ? 'Je retourne mesurer' : 'Fermer'}</button></div>`, (b) => {
+    b.onclick = (ev) => {
+      const d = ev.target.closest('[data-d]'); if (!d) return;
+      closeDialog();
+      if (d.dataset.d === 'p') go(c.id, d.dataset.id);
+      if (d.dataset.d === 'send') $('[data-a="dossier"]')?.click();
+    };
+  });
 }
 
 function surf(p) {
@@ -386,7 +459,16 @@ function geom(p) {
   let a2 = 0, cx = 0, cy = 0;
   P.forEach((q, i) => { const r = P[(i + 1) % P.length], c = q[0] * r[1] - r[0] * q[1]; a2 += c; cx += (q[0] + r[0]) * c; cy += (q[1] + r[1]) * c; });
   const area = Math.abs(a2) / 2, centre = a2 ? [cx / (3 * a2), cy / (3 * a2)] : [L / 2, W / 2];
-  return { L, W, P, walls, ops, segs, est, info, area, perim: segs.reduce((s, q) => s + q.len, 0), centre };
+  // Équipements : le long d'un mur (distance depuis son coin gauche), ou au milieu de la pièce (plafond, sol)
+  const eqs = (p.eq || []).map((e, i) => {
+    const s = e.mur != null ? segs.find((q) => q.k === e.mur) : null;
+    if (s) {
+      const d = Math.min(Math.max(eqDist(e) || 0, 0), s.len), ux = (s.x2 - s.x1) / s.len, uy = (s.y2 - s.y1) / s.len;
+      return { e, i, s, x: s.x1 + ux * d + s.nx * 0.14, y: s.y1 + uy * d + s.ny * 0.14 };
+    }
+    return { e, i, s: null, x: (e.fx ?? 0.5) * L, y: (e.fy ?? 0.5) * W };
+  });
+  return { L, W, P, walls, ops, segs, eqs, est, info, area, perim: segs.reduce((s, q) => s + q.len, 0), centre };
 }
 const aire = (p) => { const g = geom(p); return g.est ? null : g.area; };
 function dimsTxt(p) {
@@ -394,6 +476,12 @@ function dimsTxt(p) {
   if (!p.sk) return 'Croquis à dessiner';
   const s = aire(p);
   return `Forme libre, ${p.sk.pts.length} murs · ` + (s == null ? 'murs à mesurer' : fmt2(s) + ' m²');
+}
+const eqDist = (e) => e.dm ?? e.d;
+const eqCount = (p) => Object.entries(EQ).map(([k, [nom]]) => [nom, p.eq.filter((e) => e.t === k).length]).filter(([, n]) => n).map(([nom, n]) => n + ' × ' + nom.toLowerCase()).join(' · ');
+function eqLabel(p, e) {
+  const n = p.eq.slice(0, p.eq.indexOf(e) + 1).filter((x) => x.t === e.t).length;
+  return EQ[e.t][1] + n;
 }
 function label(p, o, i) {
   const n = p.ouv.slice(0, i + 1).filter((x) => x.type === o.type).length;
@@ -435,12 +523,24 @@ function sketch(p) {
     const txt = (s.est ? '≈ ' : s.calc ? '= ' : '') + fmt(s.est || s.calc ? +v.toFixed(2) : v);
     out.push(`<text class="${s.est ? 'dm es' : s.calc ? 'dm cl' : 'dm'}" x="${tx}" y="${ty + 4}" text-anchor="middle" transform="rotate(${ang.toFixed(1)} ${tx} ${ty})">${txt}</text>`);
   }
+  for (const q of g.eqs) {
+    const [, code, col] = EQ[q.e.t] || EQ.AU, x = X(q.x), y = Y(q.y);
+    out.push(`<g class="eq" data-eq="${q.e.id}"><circle cx="${x}" cy="${y}" r="18" fill="transparent"/><circle cx="${x}" cy="${y}" r="12" fill="${col}" stroke="#fff" stroke-width="2"/><text class="eqt" x="${x}" y="${y + 3.5}" text-anchor="middle">${code}</text></g>`);
+  }
   const t = g.est ? (libre ? 'Mesure les murs' : 'Mesure la longueur et la largeur') : libre ? fmt2(g.area) + ' m²' : `${fmt(p.L)} × ${fmt(p.l)} m`;
   const [tx0, ty0] = freeSpot(g, t.length * 7.5 / sc, sc);
   out.push(`<text class="ct" x="${X(tx0)}" y="${Y(ty0) + 5}" text-anchor="middle">${esc(t)}</text>`);
-  return `<svg class="sk" viewBox="0 0 ${g.L * sc + 2 * m} ${g.W * sc + 2 * m}" role="img" aria-label="Croquis de ${esc(p.nom)}">${out.join('')}</svg>`;
+  return `<svg class="sk" viewBox="0 0 ${g.L * sc + 2 * m} ${g.W * sc + 2 * m}" data-m="${m}" data-sc="${sc}" data-h="${g.W}" role="img" aria-label="Croquis de ${esc(p.nom)}">${out.join('')}</svg>`;
 }
 
+function inPoly(P, x, y) {
+  let r = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [xi, yi] = P[i], [xj, yj] = P[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) r = !r;
+  }
+  return r;
+}
 // Place un texte dans la zone la plus dégagée de la pièce : loin des murs, des battants de porte et des repères.
 function freeSpot(g, tw, sc) {
   const segs = g.segs.map((s) => [s.x1, s.y1, s.x2, s.y2]);
@@ -452,18 +552,12 @@ function freeSpot(g, tw, sc) {
       segs.push([q.x1, q.y1, q.x1 + q.nx * len, q.y1 + q.ny * len]);
     }
   }
+  for (const q of g.eqs) segs.push([q.x - 8 / sc, q.y, q.x + 8 / sc, q.y]);
   const dSeg = (x, y, [x1, y1, x2, y2]) => {
     const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / l2)) : 0;
     return Math.hypot(x - x1 - t * dx, y - y1 - t * dy);
   };
-  const inside = (x, y) => {
-    let r = false;
-    for (let i = 0, j = g.P.length - 1; i < g.P.length; j = i++) {
-      const [xi, yi] = g.P[i], [xj, yj] = g.P[j];
-      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) r = !r;
-    }
-    return r;
-  };
+  const inside = (x, y) => inPoly(g.P, x, y);
   const [cx, cy] = g.centre, size = Math.max(g.L, g.W);
   let best = [cx, cy], bs = -Infinity;
   for (let i = 0; i <= 16; i++) for (let j = 0; j <= 16; j++) {
@@ -586,7 +680,7 @@ function editorHtml() {
 function libreHtml(p) {
   if (!p.sk) return editorHtml();
   const g = geom(p);
-  return `<div class="skw"></div>
+  return `<div class="skw"></div><div id="eqw">${eqBar(p)}</div>
     <div class="walls">${g.segs.map((s) => {
       const v = p.murs?.[s.i], ph = s.calc ? '= ' + fmt(+g.info.len[s.i].toFixed(3)) : 'à mesurer';
       return `<label class="f unit">Mur ${s.k}<input class="m lz" data-wl="${s.i}" inputmode="decimal" value="${fmt(v)}" placeholder="${ph}"></label>`;
@@ -599,6 +693,60 @@ function refreshLibre(p) {
   $('.skw').innerHTML = sketch(p); $('#surf').innerHTML = surf(p);
   for (const s of g.segs) { const el = $(`[data-wl="${s.i}"]`); if (el) el.placeholder = s.calc ? '= ' + fmt(+g.info.len[s.i].toFixed(3)) : 'à mesurer'; }
   hlWall(document.activeElement);
+}
+// Équipements : on choisit un type, puis on touche le croquis à l'endroit voulu (près d'un mur, ou au milieu pour un plafonnier)
+let place = null;
+function eqBar(p) {
+  const n = {};
+  for (const e of p.eq) n[e.t] = (n[e.t] || 0) + 1;
+  const list = p.eq.map((e) => `<button class="btn sm eqc" data-a="eqE" data-id="${e.id}"><i style="background:${EQ[e.t][2]}">${EQ[e.t][1]}</i>${esc(eqLabel(p, e))}${e.mur != null ? ' · mur ' + esc(e.mur) : ''}${e.h != null ? ' · h ' + fmt(e.h) : ''}</button>`).join('');
+  return `<div class="eqbar"><b>Équipements</b>${Object.entries(EQ).map(([k, [nom, code, col]]) => `<button class="btn sm eqb${place === k ? ' on' : ''}" data-a="eqT" data-t="${k}" aria-pressed="${place === k}"><i style="background:${col}">${code}</i>${esc(nom)}${n[k] ? ` <span class="n">${n[k]}</span>` : ''}</button>`).join('')}</div>
+    <p class="hint">${place ? `<b>Touche le croquis</b> pour placer : ${esc(EQ[place][0].toLowerCase())}. Près d'un mur, il se colle au mur ; au milieu, c'est au plafond ou au sol. Touche encore le bouton pour arrêter.` : 'Choisis un équipement, puis touche le croquis à l\'endroit où il se trouve. Touche un repère pour noter sa hauteur, sa distance exacte ou le supprimer.'}</p>
+    ${list ? `<div class="eql">${list}</div>` : ''}`;
+}
+function refreshEq(p) {
+  for (const el of $$('.skw')) { el.innerHTML = sketch(p); el.classList.toggle('placing', !!place); }
+  if ($('#eqw')) $('#eqw').innerHTML = eqBar(p);
+}
+// Touche sur le croquis : repère du plan (x vers la droite, y vers le haut, en mètres)
+function eqTap(e, svg, p) {
+  const r = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  const m = +svg.dataset.m, sc = +svg.dataset.sc, x = (r.x - m) / sc, y = +svg.dataset.h - (r.y - m) / sc, g = geom(p);
+  let best = null;
+  for (const s of g.segs) {
+    const t = Math.max(0, Math.min(s.len, (x - s.x1) * (s.x2 - s.x1) / s.len + (y - s.y1) * (s.y2 - s.y1) / s.len));
+    const d = Math.hypot(x - s.x1 - (s.x2 - s.x1) * t / s.len, y - s.y1 - (s.y2 - s.y1) * t / s.len);
+    if (!best || d < best.d) best = { s, t, d };
+  }
+  const eq = { id: uid(), t: place, h: null, note: '' };
+  if (best && best.d < Math.max(0.3, 30 / sc)) Object.assign(eq, { mur: best.s.k, d: Math.round(best.t * 100) / 100, dm: null });
+  else if (inPoly(g.P, x, y)) Object.assign(eq, { fx: Math.round(x / (g.L || 1) * 1000) / 1000, fy: Math.round(y / (g.W || 1) * 1000) / 1000 });
+  else return toast('Touche à l\'intérieur de la pièce');
+  p.eq.push(eq); touch(); refreshEq(p);
+  toast(eqLabel(p, eq) + ' placé' + (eq.mur != null ? ' sur le mur ' + eq.mur : ' au milieu de la pièce'));
+}
+function eqDialog(p, id) {
+  const e = p.eq.find((x) => x.id === id); if (!e) return;
+  const g = geom(p), q = g.eqs.find((z) => z.e === e);
+  dialog(`<h2>${esc(eqLabel(p, e))} · ${esc(EQ[e.t][0])}</h2>
+    <div class="fields">
+      <label class="f">Type<select id="eqT">${Object.entries(EQ).map(([k, [nom]]) => `<option value="${k}"${e.t === k ? ' selected' : ''}>${esc(nom)}</option>`).join('')}</select></label>
+      <label class="f unit">Hauteur depuis le sol<input id="eqH" class="m" inputmode="decimal" value="${fmt(e.h)}" placeholder="Ex. 0,30"></label>
+      ${e.mur != null ? `<label class="f unit">Distance depuis le coin gauche du mur ${esc(e.mur)}<input id="eqD" class="m" inputmode="decimal" value="${fmt(e.dm)}" placeholder="≈ ${fmt(+(q?.s ? Math.min(e.d, q.s.len) : e.d).toFixed(2))} (d'après le croquis)"></label>` : '<p class="hint">Placé au milieu de la pièce (plafond ou sol). Pour le coller à un mur, supprime-le et touche le croquis près du mur.</p>'}
+    </div>
+    <label class="f" style="margin-top:10px">Note<input id="eqN" value="${esc(e.note)}" placeholder="Ex. double, 16 A, à déplacer…"></label>
+    <div class="row" style="margin-top:14px"><button class="btn p" data-d="ok">Enregistrer</button><button class="btn del" data-d="del">Supprimer</button><button class="btn" data-d="x">Fermer</button></div>`, (b) => {
+    b.addEventListener('focusin', (ev) => { if (ev.target.classList.contains('m')) try { ev.target.select(); } catch (er) { /* */ } });
+    b.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') { ev.preventDefault(); b.querySelector('[data-d="ok"]').click(); } });
+    b.onclick = (ev) => {
+      const d = ev.target.closest('[data-d]')?.dataset.d; if (!d) return;
+      if (d === 'ok') { e.t = $('#eqT').value; e.h = num($('#eqH').value); e.note = $('#eqN').value.trim(); if ($('#eqD')) e.dm = num($('#eqD').value); }
+      if (d === 'del') p.eq = p.eq.filter((x) => x !== e);
+      closeDialog();
+      if (d !== 'x') { touch(); refreshEq(p); }
+    };
+  });
+  setTimeout(() => $('#eqH')?.focus(), 50);
 }
 function hlWall(el) {
   const k = el?.dataset?.wl != null ? String(+el.dataset.wl + 1) : null;
@@ -629,6 +777,11 @@ function dxf(c, unit) {
       }
       const lx = (q.x1 + q.x2) / 2 + q.nx * 0.3, ly = (q.y1 + q.y2) / 2 + q.ny * 0.3;
       text(ox + lx, ly, 0.08, label(p, q.o, q.i) + ' ' + oDesc(q.o), 'TEXTES');
+    }
+    for (const q of g.eqs) {
+      e.push('0', 'CIRCLE', '8', 'EQUIPEMENTS', '10', n(ox + q.x), '20', n(q.y), '30', '0', '40', n(0.08));
+      text(ox + q.x, q.y - 0.02, 0.06, EQ[q.e.t][1], 'EQUIPEMENTS');
+      text(ox + q.x + 0.11, q.y - 0.03, 0.06, eqLabel(p, q.e) + (q.e.h != null ? ' h ' + fmt(q.e.h) : ''), 'EQUIPEMENTS', 0, true);
     }
     const [cx, cy] = g.centre;
     text(ox + cx, cy + 0.1, 0.18, p.nom, 'TEXTES');
@@ -661,6 +814,7 @@ function csv(c) {
     }
     r.push([c.nom, p.nom, p.niveau, 'Hauteur sous plafond', '', '', '', '', '', fmt(p.h)]);
     p.ouv.forEach((o, i) => r.push([c.nom, p.nom, p.niveau, label(p, o, i) + ' ' + TYPES[o.type], o.mur, fmt(o.dist), fmt(o.larg), fmt(o.haut), fmt(o.all), '']));
+    p.eq.forEach((e) => r.push([c.nom, p.nom, p.niveau, eqLabel(p, e) + ' ' + EQ[e.t][0] + (e.note ? ' (' + e.note + ')' : ''), e.mur ?? 'milieu', e.mur != null ? (e.dm != null ? fmt(e.dm) : '≈ ' + fmt(e.d)) : '', '', fmt(e.h), '', '']));
     p.mes.forEach((m) => r.push([c.nom, p.nom, p.niveau, m.lib || 'Mesure', '', '', '', '', '', fmt(m.val)]));
   }
   return '﻿' + r.map((l) => l.map((v) => /[;"\n]/.test(v ?? '') ? '"' + String(v).replace(/"/g, '""') + '"' : (v ?? '')).join(';')).join('\r\n');
@@ -696,6 +850,7 @@ function reportHtml(c, paths) {
     const img = (m) => paths ? (paths[m.id] ? `<a href="${esc(paths[m.id])}"><img src="${esc(paths[m.id])}" alt="Photo ${hhmm(m.t)}" loading="lazy"></a>` : '') : `<img data-src="${m.id}" alt="">`;
     parts.push(`<div class="pc"><h2>${esc(p.nom)} · ${esc(p.niveau)}</h2><p>${surf(p).replace(/<\/?(b|span)(\s[^>]*)?>/g, '')}</p>${sketch(p)}
       ${p.ouv.length ? `<table><tr><th>Repère</th><th>Type</th><th>Mur</th><th>Depuis coin gauche</th><th>Largeur</th><th>Hauteur</th><th>Allège</th></tr>${p.ouv.map((o, i) => `<tr><td>${label(p, o, i)}</td><td>${TYPES[o.type]}</td><td>${esc(o.mur)}</td><td class="r">${fmt(o.dist)}</td><td class="r">${fmt(o.larg)}</td><td class="r">${fmt(o.haut)}</td><td class="r">${fmt(o.all)}</td></tr>`).join('')}</table>` : ''}
+      ${p.eq.length ? `<table><tr><th>Repère</th><th>Équipement</th><th>Mur</th><th>Depuis coin gauche</th><th>Hauteur</th><th>Note</th></tr>${p.eq.map((e) => `<tr><td>${esc(eqLabel(p, e))}</td><td>${esc(EQ[e.t][0])}</td><td>${e.mur != null ? esc(e.mur) : 'milieu de la pièce'}</td><td class="r">${e.mur == null ? '' : e.dm != null ? fmt(e.dm) : '≈ ' + fmt(e.d)}</td><td class="r">${fmt(e.h)}</td><td>${esc(e.note)}</td></tr>`).join('')}</table><p style="font-size:12px">${eqCount(p)}</p>` : ''}
       ${p.mes.length ? `<table><tr><th>Mesure</th><th>Valeur (m)</th></tr>${p.mes.map((m) => `<tr><td>${esc(m.lib)}</td><td class="r">${fmt(m.val)}</td></tr>`).join('')}</table>` : ''}
       ${p.notes.length ? '<p><b>Notes :</b></p><ul>' + p.notes.slice().sort((x, y) => x.t - y.t).map((n) => `<li>${esc(n.txt)}</li>`).join('') + '</ul>' : ''}
       ${todo.length ? `<p class="todo">Non vérifié : ${todo.map(esc).join(' ; ')}</p>` : ''}
@@ -789,7 +944,7 @@ table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border:1px solid #c
 .sk{max-width:560px;width:100%;height:auto;background:#e3eafb;border-radius:10px;display:block;margin:8px 0}
 .sk .w{stroke:#15191c;stroke-width:6;stroke-linecap:square;fill:none}.sk .o{stroke:#1d4fc4;stroke-width:4;fill:none}.sk .od{stroke:#1d4fc4;stroke-width:1.5;fill:none;stroke-dasharray:4 3}
 .sk text{font:700 13px system-ui,sans-serif;fill:#15191c;paint-order:stroke;stroke:#e3eafb;stroke-width:4px;stroke-linejoin:round}.sk .ct{font-size:15px;stroke:#fff}
-.sk .wl{fill:#fff;font-size:12px;stroke:none}.sk .wlb{fill:#f2651b}.sk .ot{fill:#1d4fc4;font-size:11px}.sk .dm.cl{fill:#1d4fc4}.sk .dm.es{fill:#5d666d;font-style:italic}
+.sk .wl{fill:#fff;font-size:12px;stroke:none}.sk .eqt{fill:#fff;font-size:10px;stroke:none}.sk .wlb{fill:#f2651b}.sk .ot{fill:#1d4fc4;font-size:11px}.sk .dm.cl{fill:#1d4fc4}.sk .dm.es{fill:#5d666d;font-style:italic}
 .pc{break-inside:avoid-page}a{color:#1d4fc4}@media print{body{padding:0}}`;
 const slug = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '') || 'piece';
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/wav': 'wav' };
@@ -1085,14 +1240,14 @@ function touch() { const c = ch(); if (c) c.maj = Date.now(); save(); }
 function norm(c) {
   c.pieces ||= []; c.medias ||= []; c.checks ||= {}; c.maj ||= Date.now();
   for (const k of ['nom', 'adresse', 'client', 'tel', 'date', 'travaux', 'notes', 'num', 'commune']) c[k] ??= '';
-  for (const p of c.pieces) { p.ouv ||= []; p.mes ||= []; p.notes ||= []; p.checks ||= {}; p.niveau ||= 'RDC'; p.forme ||= 'rect'; p.murs ||= []; }
+  for (const p of c.pieces) { p.ouv ||= []; p.mes ||= []; p.notes ||= []; p.checks ||= {}; p.niveau ||= 'RDC'; p.forme ||= 'rect'; p.murs ||= []; p.eq ||= []; }
   return c;
 }
 function newPiece(c, nom) {
   let n = nom.trim() || 'Pièce';
   if (c.pieces.some((p) => p.nom === n)) { let i = 2; while (c.pieces.some((p) => p.nom === n + ' ' + i)) i++; n += ' ' + i; }
   const prev = c.pieces[c.pieces.length - 1];
-  const p = { id: uid(), nom: n, niveau: prev?.niveau || 'RDC', forme: 'rect', murs: [], sk: null, L: null, l: null, h: prev?.h ?? null, ouv: [], mes: [], notes: [], checks: {}, debut: Date.now() };
+  const p = { id: uid(), nom: n, niveau: prev?.niveau || 'RDC', forme: 'rect', murs: [], sk: null, L: null, l: null, h: prev?.h ?? null, ouv: [], mes: [], notes: [], eq: [], checks: {}, debut: Date.now() };
   c.pieces.push(p); touch(); go(c.id, p.id);
 }
 
@@ -1121,6 +1276,9 @@ main.addEventListener('click', async (e) => {
     case 'rec': return toggleRec();
     case 'dict': return toggleDict();
     case 'media': return openMedia(id);
+    case 'eqT': place = place === b.dataset.t ? null : b.dataset.t; return refreshEq(p);
+    case 'eqE': return eqDialog(p, id);
+    case 'fini': return finiVisite(c);
     case 'forme': {
       if (p.forme === b.dataset.f) return;
       p.forme = b.dataset.f; touch(); render(); return;
@@ -1235,6 +1393,14 @@ main.addEventListener('focusin', (e) => {
   if (e.target.classList?.contains('m')) try { e.target.select(); } catch (er) { /* champ non sélectionnable */ }
 });
 // Un toucher place le curseur après la sélection : on resélectionne (le laser n'écrit qu'après).
+// Croquis : toucher un repère l'ouvre ; en mode placement, toucher ailleurs pose l'équipement choisi
+main.addEventListener('click', (e) => {
+  const svg = e.target.closest?.('.skw svg.sk'), p = pc(); if (!svg || !p) return;
+  const q = e.target.closest('[data-eq]');
+  if (q) return eqDialog(p, q.dataset.eq);
+  if (place) eqTap(e, svg, p);
+  else if (e.target.closest('[data-w]') == null) toast('Pour placer une prise, un interrupteur… choisis-le d\'abord sous le croquis');
+});
 main.addEventListener('click', (e) => { if (e.target.classList?.contains('m') && e.target.selectionStart === e.target.selectionEnd) try { e.target.select(); } catch (er) { /* idem */ } });
 
 main.addEventListener('keydown', (e) => {
