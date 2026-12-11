@@ -139,3 +139,13 @@ En ligne : `https://oen-n.github.io/hello-world/bureau/`. Un chantier = un numé
 | `scripts/build_bureau.py` | Régénère ces fichiers (`python3 scripts/build_bureau.py`) |
 
 L'appli Relevé crée ses dossiers avec les mêmes noms (`SOUS_DOSSIERS` dans `releve/app.js`) : changer les deux ensemble.
+
+## 🧾 Devis (dossier `devis/`)
+
+En ligne : `https://oen-n.github.io/hello-world/devis/`. Devis par lots à partir du métré du relevé, avec les tarifs et les mentions de l'entreprise (tout reste sur l'appareil).
+
+- **Depuis le relevé** : bouton « Faire le devis » (client, n° de chantier, commune et métré repris, lots proposés selon le type de travaux) ; au bureau : import de `metre.csv`.
+- **Mes tarifs** : ~50 ouvrages types (installation, maçonnerie, couverture, enduit / façade, ITE, isolation, rénovation) avec unité et TVA proposée ; les prix sont à mettre une fois.
+- **Mon entreprise** : SIRET, TVA, RM, assurance décennale, RGE, médiateur, validité, acompte, conditions de paiement.
+- **Devis** : quantités du métré en un geste, sous-totaux par lot, remise, TVA par taux (5,5 / 10 / 20 %), acompte, versions V1, V2…, PDF nommé `AAAA-MM-JJ_Devis_V1_<n°>_<CLIENT>.pdf` pour `03_Devis`.
+- Sauvegarde JSON pour passer les devis et les tarifs de la tablette à l'ordinateur.

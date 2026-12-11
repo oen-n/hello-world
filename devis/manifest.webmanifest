@@ -1,0 +1,17 @@
+{
+  "name": "Devis Lefort",
+  "short_name": "Devis",
+  "description": "Devis à partir du métré du relevé de chantier, avec les tarifs et les mentions de l'entreprise.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#e8eaeb",
+  "theme_color": "#15191c",
+  "icons": [
+    { "src": "../releve/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "../releve/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "../releve/icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

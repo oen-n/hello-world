@@ -49,6 +49,8 @@ Le relevé est dans `01_Releve_Etat_des_lieux` : `rapport.html` (relevé complet
 (un dossier par pièce, fichiers renommés `Cuisine_01_10h42.jpg`) et `donnees_chantier.json`.
 Au bureau : « Extraire tout » avec comme destination `LEFORT\01_CHANTIERS\<année>`.
 
+**Faire le devis** (page du chantier) : ouvre l'appli Devis (`../devis/`) avec le client, le n° de chantier, la commune et le métré.
+
 **Métré** : sol, plafond, murs nets (périmètre × hauteur − portes et fenêtres), plinthes (périmètre − portes
 et passages), nombre de portes, fenêtres et radiateurs, par pièce et au total.
 
