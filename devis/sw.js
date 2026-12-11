@@ -1,6 +1,6 @@
 // Service worker des devis : l'appli s'ouvre sans réseau.
-const CACHE = "devis-v1";
-const SHELL = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "../releve/style.css", "../releve/icons/icon.svg", "../releve/icons/icon-192.png", "../malin/fonts/plus-jakarta-sans.woff2"];
+const CACHE = "devis-v2";
+const SHELL = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "../releve/style.css", "../releve/icons/icon.svg", "../releve/icons/icon-192.png", "../malin/fonts/plus-jakarta-sans.woff2", "../commun/config.js", "../commun/cloud.js"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });

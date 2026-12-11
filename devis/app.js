@@ -93,7 +93,7 @@ function save() {
   $('#save').textContent = '…';
   clearTimeout(saveT);
   saveT = setTimeout(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(S)); $('#save').textContent = 'Enregistré ✓'; }
+    try { localStorage.setItem(KEY, JSON.stringify(S)); $('#save').textContent = 'Enregistré ✓'; Cloud.soon(); }
     catch (e) { $('#save').textContent = '⚠ Non enregistré'; toast('Impossible d\'enregistrer : ' + e.message); }
   }, 250);
 }
@@ -226,7 +226,8 @@ function vDevis(d) {
   </div>
   <div class="card"><h2>Envoyer et classer</h2>
     <p class="hint">« Imprimer / PDF » puis « Enregistrer en PDF » : le fichier s'appelle <b>${esc(nomPdf(d))}.pdf</b>. Range-le dans <code>03_Devis</code> du chantier.</p>
-    <div class="row"><button class="btn p" data-a="print">Imprimer / PDF</button><button class="btn b" data-a="version">Nouvelle version (V${d.version + 1})</button><button class="btn" data-a="dup">Dupliquer pour un autre client</button></div>
+    ${Cloud.connected() ? `<p class="hint">Ou « Ranger dans le dossier du chantier » : le devis arrive dans <code>${esc(Cloud.dossierChemin(d))}/03_Devis</code> (page à ouvrir et imprimer au bureau).</p>` : ''}
+    <div class="row"><button class="btn p" data-a="print">Imprimer / PDF</button>${Cloud.connected() ? '<button class="btn b" data-a="ranger">Ranger dans le dossier du chantier</button>' : ''}<button class="btn b" data-a="version">Nouvelle version (V${d.version + 1})</button><button class="btn" data-a="dup">Dupliquer pour un autre client</button></div>
     <p class="hint" style="margin-top:12px" id="regline">Registre du bureau, ligne ${esc(d.num || '?')} : « Devis HT » = <b>${euro(t.htN)}</b>, statut <b>${d.statut === 'Accepté' ? '4-Accepté' : d.statut === 'Refusé' ? 'Perdu / refusé' : '3-Devis envoyé'}</b>.</p>
     ${t.det.some((x) => x.t < 20) ? '<p class="hint">TVA à 5,5 % ou 10 % : faire remplir et signer au client l\'attestation de TVA réduite (à ranger dans <code>09_Client_Admin_Aides</code>).</p>' : ''}
     <div class="row"><button class="btn ghost del" data-a="delD">Supprimer ce devis</button></div></div>`;
@@ -414,6 +415,17 @@ main.addEventListener('click', async (e) => {
       const c = $(`[data-lt="${l.id}"]`); if (c) c.textContent = euro(nb(l.q) * nb(l.pu));
       return refreshTotals(d);
     }
+    case 'ranger': {
+      if (!d.num || !d.client) return toast('Mets d\'abord le n° de chantier et le client');
+      try {
+        const css = (await (await fetch('style.css')).text()).split('\n').filter((l) => l.startsWith('#print ')).map((l) => l.replace(/#print /g, '')).join('\n');
+        const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(nomPdf(d))}</title><style>@page{size:A4;margin:12mm}body{font:11px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#000;max-width:800px;margin:0 auto}${css}</style></head><body>${printHtml(d)}</body></html>`;
+        toast('Envoi…');
+        await Cloud.upload(`${Cloud.dossierChemin(d)}/03_Devis/${nomPdf(d)}.html`, new Blob([html], { type: 'text/html' }));
+        toast('Rangé dans 03_Devis du chantier ✓ (au bureau : l\'ouvrir puis Ctrl+P pour le PDF)', 6000);
+      } catch (er) { toast('Envoi impossible : ' + er.message, 6000); }
+      return;
+    }
     case 'print': {
       const miss = ENT_OBLIG.filter(([k]) => !S.ent[k]).map(([, l]) => l);
       if (miss.length && !(await ask(`Il manque dans « Mon entreprise » : ${miss.join(', ')}. Imprimer quand même ?`, 'Imprimer'))) return;
@@ -425,9 +437,9 @@ main.addEventListener('click', async (e) => {
       touch(d); toast(`Version ${n.version} créée : la ${d.version} reste telle quelle`); return go('#d=' + n.id);
     }
     case 'dup': { const n = newDevis({ ...structuredClone(d), id: uid(), num: '', client: '', adrClient: '', tel: '', email: '', adresse: '', commune: '', version: 1, statut: 'Brouillon', date: today(), metre: null }); return go('#d=' + n.id); }
-    case 'delD': if (await ask(`Supprimer le devis ${numDevis(d)} ?`, 'Supprimer')) { S.devis = S.devis.filter((x) => x.id !== d.id); save(); go(''); } return;
-    case 'newB': S.biblio.push({ id: uid(), lot: 'Divers', des: 'Nouvel ouvrage', u: 'u', pu: 0, tva: 10 }); save(); render(); return $$('[data-bf="des"]').at(-1)?.select();
-    case 'delB': S.biblio = S.biblio.filter((x) => x.id !== id); save(); return render();
+    case 'delD': if (await ask(`Supprimer le devis ${numDevis(d)} ?`, 'Supprimer')) { S.devis = S.devis.filter((x) => x.id !== d.id); (S.tomb ||= []).push({ id: d.id, maj: Date.now(), del: true }); save(); go(''); } return;
+    case 'newB': S.biblioMaj = Date.now(); S.biblio.push({ id: uid(), lot: 'Divers', des: 'Nouvel ouvrage', u: 'u', pu: 0, tva: 10 }); save(); render(); return $$('[data-bf="des"]').at(-1)?.select();
+    case 'delB': S.biblioMaj = Date.now(); S.biblio = S.biblio.filter((x) => x.id !== id); save(); return render();
   }
 });
 
@@ -443,10 +455,10 @@ main.addEventListener('input', (e) => {
     if (l.t === 'l') { const c = $(`[data-lt="${l.id}"]`); if (c) c.textContent = euro(nb(l.q) * nb(l.pu)); tr.classList.toggle('zero', !nb(l.pu)); }
     return refreshTotals(d);
   }
-  if (el.dataset.ef !== undefined) { S.ent[el.dataset.ef] = el.value; return save(); }
+  if (el.dataset.ef !== undefined) { S.ent[el.dataset.ef] = el.value; S.entMaj = Date.now(); return save(); }
   if (el.dataset.bf !== undefined) {
     const tr = el.closest('[data-b]'), b = S.biblio.find((x) => x.id === tr.dataset.b), k = el.dataset.bf;
-    b[k] = k === 'pu' ? nb(el.value) : k === 'tva' ? +el.value : el.value;
+    b[k] = k === 'pu' ? nb(el.value) : k === 'tva' ? +el.value : el.value; S.biblioMaj = Date.now();
     if (k === 'pu') tr.classList.toggle('zero', !b.pu);
     return save();
   }
@@ -455,9 +467,12 @@ main.addEventListener('change', (e) => {
   const el = e.target, d = cur();
   if (el.dataset.lf === 'q') el.value = fq(nb(el.value));
   if (el.dataset.lf === 'pu' || el.dataset.bf === 'pu') el.value = fpu(nb(el.value));
-  if (el.dataset.df === 'statut' || el.dataset.df === 'num' || el.dataset.df === 'client') render();
-  if (el.dataset.bf === 'lot') render();
-  if (d && el.dataset.df === 'date') render();
+  // Redessiner tout de suite ferait perdre la case touchée ensuite : on attend la fin de la saisie
+  if (el.dataset.df === 'statut') render();
+  else if (['num', 'client', 'commune', 'date'].includes(el.dataset.df) || el.dataset.bf === 'lot') {
+    if (d) $('#title').textContent = numDevis(d) + (d.client ? ' · ' + d.client : '');
+    pendingRender = true; // fait quand on quitte les cases (voir focusout)
+  }
 });
 
 $('#fCsv').onchange = async (e) => {
@@ -474,7 +489,7 @@ $('#fJson').onchange = async (e) => {
     const o = JSON.parse(await f.text());
     if (o.app !== 'devis-lefort' || !Array.isArray(o.devis)) throw new Error('ce n\'est pas une sauvegarde des devis');
     if (!(await ask(`Remplacer les devis, tarifs et infos de cet appareil par la sauvegarde (${o.devis.length} devis) ?`, 'Remplacer'))) return;
-    delete o.app; S = o; save(); render(); toast('Sauvegarde importée');
+    delete o.app; S = o; S.entMaj = S.biblioMaj = Date.now(); S.devis.forEach((x) => { x.maj = Date.now(); }); save(); render(); toast('Sauvegarde importée');
   } catch (er) { toast('Import impossible : ' + er.message, 5000); }
 };
 
@@ -483,5 +498,29 @@ S = load();
 S.ent = { ...ENT0, ...S.ent };
 if (location.hash === '#import') { const d = importRelevé(); history.replaceState(null, '', d ? '#d=' + d.id : location.pathname); }
 render();
+// ---------- Synchronisation Dropbox (commun/cloud.js) : devis, infos de l'entreprise et tarifs ----------
+async function syncRun(say) {
+  say('Devis et tarifs…');
+  const changed = await Cloud.syncRecords('devis', {
+    records: () => [...S.devis, ...(S.tomb || []), { id: '_entreprise', maj: S.entMaj || 0, ent: S.ent }, { id: '_tarifs', maj: S.biblioMaj || 0, biblio: S.biblio }],
+    apply: (r) => {
+      if (r.id === '_entreprise') { S.ent = { ...ENT0, ...r.ent }; S.entMaj = r.maj; return; }
+      if (r.id === '_tarifs') { S.biblio = r.biblio || []; S.biblioMaj = r.maj; return; }
+      if (r.del) { S.devis = S.devis.filter((x) => x.id !== r.id); if (!(S.tomb ||= []).some((t) => t.id === r.id)) S.tomb.push(r); return; }
+      const i = S.devis.findIndex((x) => x.id === r.id);
+      if (i >= 0) S.devis[i] = r; else S.devis.push(r);
+    },
+  });
+  if (changed) { localStorage.setItem(KEY, JSON.stringify(S)); refresh(); }
+}
+let pendingRender = false;
+function refresh() {
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || !$('#ov').hidden) { pendingRender = true; return; }
+  render();
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (pendingRender && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && $('#ov').hidden) { pendingRender = false; render(); } }, 200));
+main.addEventListener('click', (e) => { if (e.target.closest('[data-a="cloud"]')) Cloud.panel({ dialog, closeDialog, toast }); });
+Cloud.auto(syncRun, $('#cloud'), () => Cloud.panel({ dialog, closeDialog, toast }));
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Relier à Dropbox – Lefort</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#15191c">
+<link rel="icon" href="../releve/icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../releve/style.css">
+<style>
+main{max-width:760px}
+ol li{margin:6px 0}
+code{background:var(--plan-soft);padding:1px 6px;border-radius:6px;word-break:break-all}
+.big{font-size:18px}
+.okc{color:var(--ok);font-weight:800}.badc{color:var(--warn);font-weight:800}
+details summary{cursor:pointer;font-weight:700}
+</style>
+</head>
+<body>
+<header class="top"><div class="ttl"><small>Applis Lefort</small><h1>Relier à Dropbox</h1></div></header>
+<main>
+  <div class="card" id="etat"></div>
+
+  <div class="card" id="code" hidden>
+    <h2>Coller le code</h2>
+    <p class="hint">Dans la page Dropbox qui vient de s'ouvrir : « Autoriser », puis copier le code affiché et revenir ici.</p>
+    <div class="row"><input id="codeIn" placeholder="Code donné par Dropbox" style="flex:1" autocomplete="off"><button class="btn p" id="codeOk">Valider</button></div>
+  </div>
+
+  <div class="card">
+    <h2>Réglages</h2>
+    <div class="fields">
+      <label class="f">Clé de l'appli Dropbox (App key)<input id="key" autocomplete="off" placeholder="Ex. a1b2c3d4e5f6g7h"></label>
+      <label class="f">Dossier dans Dropbox<input id="root" autocomplete="off" placeholder="/LEFORT"></label>
+    </div>
+    <label style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" id="videos" style="min-height:0;width:22px;height:22px"> Télécharger aussi les vidéos sur cet appareil (sinon à la demande)</label>
+    <p class="hint">Le dossier doit être le même sur tous les appareils. Le kit de classement du bureau (<a href="../bureau/">dossier LEFORT</a>) se met dedans.</p>
+    <button class="btn" id="saveCfg">Enregistrer</button>
+  </div>
+
+  <div class="card">
+    <h2>Première fois : créer l'accès Dropbox (10 minutes, une seule fois)</h2>
+    <p class="hint">À faire sur un ordinateur, avec le compte Dropbox de l'entreprise. Un compte gratuit donne 2 Go ; avec les vidéos de chantier, prévoir un abonnement Dropbox Plus (2 To).</p>
+    <ol>
+      <li>Aller sur <a href="https://www.dropbox.com/developers/apps" target="_blank" rel="noopener">dropbox.com/developers/apps</a> et se connecter avec le compte de l'entreprise.</li>
+      <li><b>Create app</b> → <b>Scoped access</b> → <b>Full Dropbox</b> → nom : par exemple <code>Lefort Chantiers</code> → <b>Create app</b>.</li>
+      <li>Onglet <b>Permissions</b> : cocher <code>files.metadata.read</code>, <code>files.content.write</code>, <code>files.content.read</code>, puis <b>Submit</b> en bas de page.</li>
+      <li>Onglet <b>Settings</b>, partie <b>OAuth 2</b> :
+        <ul><li><b>Redirect URIs</b> : coller <code id="ru"></code> puis <b>Add</b> ;</li>
+        <li><b>Allow public clients (Implicit Grant &amp; PKCE)</b> : laisser sur <b>Allow</b>.</li></ul></li>
+      <li>Copier la <b>App key</b> (en haut de l'onglet Settings) et la coller ci-dessus dans « Clé de l'appli », puis <b>Enregistrer</b>.
+        Pour ne pas avoir à la recopier sur chaque appareil, elle peut être mise une fois pour toutes dans <code>commun/config.js</code>.</li>
+      <li>Mettre le dossier <code>LEFORT</code> du kit de classement à la racine du Dropbox, et installer Dropbox sur l'ordinateur du bureau : tout y arrive tout seul.</li>
+    </ol>
+    <details><summary>Plusieurs personnes avec leur propre compte Dropbox ?</summary>
+      <p class="hint">Le plus simple : se connecter partout avec le compte de l'entreprise. Sinon, dans l'onglet Settings de l'appli Dropbox : <b>Development users → Enable additional users</b>, et partager le dossier LEFORT avec eux.</p></details>
+  </div>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="../commun/config.js"></script>
+<script src="../commun/cloud.js"></script>
+<script>
+{
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const toast = (m, ms = 3500) => { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, ms); };
+  const q = new URLSearchParams(location.search);
+  const retour = q.get('retour') || '';
+  const back = (u) => { const ok = u && u.startsWith(Cloud.SITE); return ok ? u : Cloud.SITE + 'releve/'; };
+  $('#ru').textContent = Cloud.REDIRECT;
+
+  function fill() {
+    const c = Cloud.cfg();
+    $('#key').value = c.appKey; $('#root').value = c.root; $('#videos').checked = c.videos;
+    $('#key').closest('label').hidden = !!window.LEFORT_DROPBOX_KEY;
+  }
+  function etat(msg = '') {
+    const c = Cloud.cfg(), on = Cloud.connected();
+    $('#etat').innerHTML = on
+      ? `<h2>Cet appareil est relié ✓</h2><p class="big">Compte : <b>${esc(c.account || 'Dropbox')}</b> · dossier <code>${esc(c.root || '/')}</code></p>${msg}
+         <p class="hint">Les applis Relevé et Devis de cet appareil se synchronisent toutes seules.</p>
+         <div class="row"><a class="btn p" href="${esc(back(retour) )}">Revenir à l'appli</a><a class="btn" href="../releve/">Relevé</a><a class="btn" href="../devis/">Devis</a><button class="btn del" id="off">Délier cet appareil</button></div>`
+      : `<h2>Relier cet appareil</h2>${msg}
+         <p>Une seule fois par appareil (tablette, téléphone, ordinateur). Ensuite, les chantiers et devis sont partagés entre tous les appareils reliés.</p>
+         ${c.appKey ? `<div class="row"><button class="btn p" id="go">Se connecter à Dropbox</button><button class="btn" id="goCode">Avec un code</button></div>
+           <p class="hint" style="margin-top:8px">Sur iPhone (appli installée sur l'écran d'accueil) : utiliser « Avec un code ».</p>`
+           : '<p class="badc">Il manque la clé de l\'appli Dropbox : voir « Première fois » plus bas.</p>'}`;
+    $('#off')?.addEventListener('click', async () => { await Cloud.disconnect(); etat('<p>Appareil délié. Ses données restent dessus.</p>'); });
+    $('#go')?.addEventListener('click', async () => { try { location.href = await Cloud.authUrl(true, retour); } catch (e) { toast(e.message); } });
+    $('#goCode')?.addEventListener('click', async () => {
+      try { const u = await Cloud.authUrl(false, retour); window.open(u, '_blank', 'noopener'); $('#code').hidden = false; $('#codeIn').focus(); } catch (e) { toast(e.message); }
+    });
+  }
+  async function done(code) {
+    $('#etat').innerHTML = '<h2>Connexion…</h2>';
+    try {
+      const r = await Cloud.finish(code);
+      $('#code').hidden = true;
+      etat('<p class="okc">Connexion réussie.</p>');
+      history.replaceState(null, '', location.pathname + (r ? '?retour=' + encodeURIComponent(r) : ''));
+      if (r) setTimeout(() => { location.href = back(r); }, 1200);
+    } catch (e) { etat(`<p class="badc">${esc(e.message)}</p>`); }
+  }
+  $('#codeOk').onclick = () => { const v = $('#codeIn').value.trim(); if (v) done(v); };
+  $('#saveCfg').onclick = () => {
+    const root = $('#root').value.trim();
+    Cloud.setCfg({ appKey: $('#key').value.trim(), root: root ? (root.startsWith('/') ? root : '/' + root) : '/LEFORT', videos: $('#videos').checked });
+    fill(); etat(); toast('Enregistré');
+  };
+  fill();
+  if (q.get('code')) done(q.get('code'));
+  else if (q.get('error')) etat(`<p class="badc">Dropbox a refusé : ${esc(q.get('error_description') || q.get('error'))}</p>`);
+  else etat();
+}
+</script>
+</body>
+</html>

@@ -62,6 +62,7 @@ const DB = (() => {
     mget: (id) => tx('media', 'readonly', (s) => s.get(id)),
     mput: (id, blob) => tx('media', 'readwrite', (s) => s.put(blob, id)),
     mdel: (id) => tx('media', 'readwrite', (s) => s.delete(id)),
+    mkeys: () => tx('media', 'readonly', (s) => s.getAllKeys()),
   };
 })();
 
@@ -71,7 +72,7 @@ function save() {
   $('#save').textContent = '…';
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
-    try { await DB.set('state', S); $('#save').textContent = 'Enregistré ✓'; }
+    try { await DB.set('state', S); $('#save').textContent = 'Enregistré ✓'; Cloud.soon(); }
     catch (e) { $('#save').textContent = '⚠ Non enregistré'; toast('Impossible d\'enregistrer : ' + e.message); }
   }, 300);
 }
@@ -79,7 +80,10 @@ function save() {
 const urls = new Map();
 async function mediaUrl(id) {
   if (urls.has(id)) return urls.get(id);
-  const b = await DB.mget(id);
+  let b = await DB.mget(id);
+  if (!b && Cloud.connected()) { // pas encore sur cet appareil : on le prend dans Dropbox
+    try { b = await Cloud.download(MEDIA_DIR() + '/' + id); if (b) await DB.mput(id, b); } catch (e) { b = null; }
+  }
   if (!b) return null;
   const u = URL.createObjectURL(b);
   urls.set(id, u);
@@ -208,7 +212,8 @@ function vChantier(c) {
     <div class="card"><h2>Envoyer au bureau</h2>
       <p class="hint">Tout le chantier dans un seul dossier, rangé et prêt à ouvrir au bureau : rapport complet avec photos, plan DXF, métré et cotes pour Excel, photos et vidéos classées par pièce, transcriptions.</p>
       <p class="hint">Nom du dossier : <b>${esc(dossierNom(c))}</b>${c.num ? '' : ' <span class="todo">(mets le n° du registre dans « Infos du chantier »)</span>'}</p>
-      <button class="btn p" data-a="dossier">Dossier pour le bureau</button>
+      ${Cloud.connected() ? `<button class="btn p" data-a="envoi">Envoyer au bureau (Dropbox)</button>${c.envoi ? `<p class="hint">Dernier envoi : ${esc(dateFr(c.envoi))} à ${hhmm(c.envoi)}. Renvoyer met le dossier à jour.</p>` : ''}
+      <div class="row" style="margin-top:10px"><button class="btn sm" data-a="dossier">Fichier ZIP</button></div>` : '<button class="btn p" data-a="dossier">Dossier pour le bureau</button><p class="hint">Avec la <button class="btn sm" data-a="cloud">synchronisation Dropbox</button>, le dossier arrive directement au bureau, déjà rangé.</p>'}
       <p class="hint" style="margin-top:10px">Touche « Envoyer », puis choisis Google Drive, OneDrive ou Dropbox et le dossier partagé du bureau. Au bureau : clic droit sur le fichier, « Extraire tout », et comme destination choisir <b>LEFORT\\01_CHANTIERS\\${esc((c.num || today()).slice(0, 4))}</b> : le relevé se range tout seul dans le dossier du chantier. <a href="../bureau/" target="_blank" rel="noopener">Kit de classement du bureau</a></p>
     </div>
     <div class="card"><h2>Devis</h2>
@@ -361,7 +366,7 @@ function finiVisite(c) {
       const d = ev.target.closest('[data-d]'); if (!d) return;
       closeDialog();
       if (d.dataset.d === 'p') go(c.id, d.dataset.id);
-      if (d.dataset.d === 'send') $('[data-a="dossier"]')?.click();
+      if (d.dataset.d === 'send') ($('[data-a="envoi"]') || $('[data-a="dossier"]'))?.click();
     };
   });
 }
@@ -959,17 +964,12 @@ const SOUS_DOSSIERS = [
   ['06_Suivi_Chantier', 'Planning, photos pendant, comptes rendus, avenants'], ['07_Factures_Paiements', 'Acomptes, situations, facture finale'],
   ['08_Reception_Garanties', 'PV de réception, photos après, fiches techniques'], ['09_Client_Admin_Aides', 'Échanges client, TVA réduite, aides'],
 ];
-const up = (s) => slug(s).toUpperCase();
-const capw = (s) => slug(s).replace(/_/g, '-');
 function nextNum() {
   const y = String(new Date().getFullYear()), re = new RegExp('^' + y + '-(\\d+)');
   const n = Math.max(0, ...S.chantiers.map((c) => +(re.exec(c.num || '') || [])[1] || 0));
   return y + '-' + String(n + 1).padStart(3, '0');
 }
-function dossierNom(c) {
-  const parts = [c.num ? slug(c.num) : (c.date || today()) + '_SANS-NUMERO', c.client ? up(c.client) : (c.nom ? up(c.nom) : 'CLIENT'), c.commune ? capw(c.commune) : null];
-  return parts.filter(Boolean).join('_').slice(0, 80);
-}
+const dossierNom = (c) => Cloud.dossierNom(c);
 function ficheHtml(c) {
   const { tot } = metreRows(c), R = '01_Releve_Etat_des_lieux/';
   const info = [['N° de chantier', c.num || 'à demander au bureau'], ['Client', c.client], ['Téléphone', c.tel], ['Adresse', c.adresse], ['Commune', c.commune],
@@ -984,7 +984,7 @@ ${c.notes ? `<p><b>Notes :</b> ${esc(c.notes).replace(/\n/g, '<br>')}</p>` : ''}
 <p class="box">Registre du bureau : ligne <b>${esc(c.num || '?')}</b>, statut « 2-Visite faite », visite le ${esc(c.date || today())}.</p></body></html>`;
 }
 
-async function dossier(c) {
+async function dossierFiles(c) {
   const base = dossierNom(c), R = `${base}/${SOUS_DOSSIERS[0][0]}`, files = [], paths = {};
   const dirs = c.pieces.map((p, i) => [p.id, pad(i + 1) + '_' + slug(p.nom)]).concat([[null, '00_Non_classes']]);
   for (const [pid, dir] of dirs) {
@@ -993,7 +993,7 @@ async function dossier(c) {
       const b = await DB.mget(m.id); if (!b) continue;
       const nm = `${dir.slice(3)}_${pad(++n)}_${hhmm(m.t).replace(':', 'h')}.${extOf(m, b)}`;
       paths[m.id] = `medias/${dir}/${nm}`;
-      files.push({ name: `${R}/medias/${dir}/${nm}`, data: b });
+      files.push({ name: `${R}/medias/${dir}/${nm}`, data: b, mid: m.id });
     }
   }
   const tr = c.medias.filter((m) => m.tr?.text).sort((a, b) => a.t - b.t)
@@ -1019,7 +1019,91 @@ async function dossier(c) {
     ...(tr.length ? [{ name: `${R}/transcriptions.txt`, data: '﻿' + tr.join('\r\n') }] : []),
     { name: `${R}/donnees_chantier.json`, data: JSON.stringify({ app: 'releve-chantier', v: 1, chantier: c }, null, 1) },
   );
-  return zip(files, (i, n) => job(`Préparation du dossier : ${i} fichier${i > 1 ? 's' : ''} sur ${n}`));
+  return files;
+}
+async function dossier(c) {
+  return zip(await dossierFiles(c), (i, n) => job(`Préparation du dossier : ${i} fichier${i > 1 ? 's' : ''} sur ${n}`));
+}
+
+// ---------- Synchronisation Dropbox (commun/cloud.js) ----------
+const MEDIA_DIR = () => `${Cloud.cfg().root}/${Cloud.APPDIR}/releve/medias`;
+// Deux versions d'un chantier : la plus récente gagne, mais les pièces, photos et vidéos ajoutées
+// sur l'autre appareil sont gardées (sauf celles supprimées exprès)
+function mergeChantier(n, o) {
+  const union = (k, dk) => {
+    const del = new Set([...(n[dk] || []), ...(o[dk] || [])]), have = new Set((n[k] || []).map((x) => x.id));
+    const plus = (o[k] || []).filter((x) => !have.has(x.id) && !del.has(x.id));
+    const gone = (n[k] || []).filter((x) => del.has(x.id));
+    return { list: [...(n[k] || []), ...plus].filter((x) => !del.has(x.id)), del: [...del], changed: plus.length > 0 || gone.length > 0 || del.size > (n[dk] || []).length };
+  };
+  const P = union('pieces', 'delPieces'), Me = union('medias', 'delMedias');
+  if (!P.changed && !Me.changed) return n;
+  const ids = new Set(P.list.map((p) => p.id));
+  return { ...n, pieces: P.list, delPieces: P.del, medias: Me.list.map((m) => (m.p && !ids.has(m.p) ? { ...m, p: null } : m)), delMedias: Me.del, maj: Date.now() };
+}
+async function syncRun(say) {
+  say('Chantiers…');
+  const changed = await Cloud.syncRecords('releve', {
+    records: () => [...S.chantiers, ...(S.tomb || [])],
+    apply: (r, old) => {
+      if (r.del) {
+        const c = S.chantiers.find((x) => x.id === r.id);
+        if (c) for (const m of c.medias) DB.mdel(m.id).catch(() => {});
+        S.chantiers = S.chantiers.filter((x) => x.id !== r.id);
+        if (!(S.tomb ||= []).some((t) => t.id === r.id)) S.tomb.push(r);
+        return;
+      }
+      const i = S.chantiers.findIndex((x) => x.id === r.id);
+      if (i >= 0) S.chantiers[i] = norm(r); else S.chantiers.push(norm(r));
+    },
+    merge: mergeChantier,
+  });
+  if (changed) { await DB.set('state', S); refresh(); }
+  // Photos, vidéos, vocaux : chacun une fois dans Dropbox (nommé par son identifiant)
+  const dir = MEDIA_DIR(), remote = new Map((await Cloud.list(dir)).filter((e) => e['.tag'] === 'file').map((e) => [e.name, e]));
+  for (const id of S.delMedias || []) if (remote.has(id)) await Cloud.del(dir + '/' + id);
+  if ((S.delMedias || []).length) { S.delMedias = []; await DB.set('state', S); }
+  const keys = new Set(await DB.mkeys()), all = S.chantiers.flatMap((c) => c.medias);
+  const up = all.filter((m) => keys.has(m.id) && !remote.has(m.id));
+  for (const [i, m] of up.entries()) {
+    say(`Envoi des photos et vidéos : ${i + 1} sur ${up.length}`);
+    const b = await DB.mget(m.id); if (b) await Cloud.upload(dir + '/' + m.id, b);
+  }
+  const vids = Cloud.cfg().videos, down = all.filter((m) => !keys.has(m.id) && remote.has(m.id) && (vids || m.k !== 'video'));
+  for (const [i, m] of down.entries()) {
+    say(`Réception des photos et vidéos : ${i + 1} sur ${down.length}`);
+    const b = await Cloud.download(dir + '/' + m.id); if (b) await DB.mput(m.id, b);
+  }
+  if (down.length) refresh();
+}
+// Redessine sans gêner une saisie en cours (on attend que la case soit quittée)
+let pendingRender = false;
+function refresh() {
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || !$('#ov').hidden) { pendingRender = true; return; }
+  route();
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (pendingRender && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && $('#ov').hidden) { pendingRender = false; route(); } }, 200));
+const openCloud = () => Cloud.panel({ dialog, closeDialog, toast });
+
+// « Envoyer au bureau » directement dans Dropbox : LEFORT/01_CHANTIERS/<année>/<N°_CLIENT_Commune>/
+async function envoiCloud(c) {
+  job('Synchronisation…'); await Cloud.sync();
+  if (Cloud.ui.state !== 'idle') throw new Error(Cloud.ui.msg || 'pas de connexion');
+  const files = await dossierFiles(c), year = Cloud.dossierChemin(c).split('/').slice(0, -1).join('/');
+  const exist = new Map((await Cloud.list(Cloud.dossierChemin(c), true)).filter((e) => e['.tag'] === 'file').map((e) => [e.path_lower, e.size]));
+  for (const [i, f] of files.entries()) {
+    job(`Envoi au bureau : ${i + 1} sur ${files.length}`);
+    const path = `${year}/${f.name}`;
+    if (f.name.endsWith('/')) { await Cloud.mkdir(path.slice(0, -1)); continue; }
+    if (f.mid) {
+      if (exist.get(path.toLowerCase()) === f.data.size) continue;
+      if (exist.has(path.toLowerCase())) await Cloud.del(path);
+      if (await Cloud.copy(`${MEDIA_DIR()}/${f.mid}`, path)) continue; // copie dans Dropbox : rien à renvoyer depuis l'appareil
+    }
+    await Cloud.upload(path, f.data instanceof Blob ? f.data : new Blob([f.data]));
+  }
+  c.envoi = Date.now(); touch();
 }
 
 async function backup(c) {
@@ -1090,6 +1174,7 @@ async function openMedia(id) {
       if (d === 'tr') { closeDialog(); if (await transcribe([id])) openMedia(id); }
       if (d === 'del' && await ask('Supprimer ce fichier ?', 'Supprimer')) {
         c.medias = c.medias.filter((x) => x.id !== id); await DB.mdel(id);
+        (c.delMedias ||= []).push(id); (S.delMedias ||= []).push(id);
         if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); }
         touch(); render();
       }
@@ -1308,7 +1393,7 @@ main.addEventListener('click', async (e) => {
     case 'delN': p.notes = p.notes.filter((n) => n.id !== id); touch(); return render();
     case 'delP':
       if (await ask(`Supprimer la pièce « ${p.nom} » ? Ses photos et vidéos passent dans « Non classés ».`, 'Supprimer')) {
-        c.pieces = c.pieces.filter((x) => x.id !== p.id);
+        c.pieces = c.pieces.filter((x) => x.id !== p.id); (c.delPieces ||= []).push(p.id);
         c.medias.forEach((m) => { if (m.p === p.id) m.p = null; });
         touch(); go(c.id);
       }
@@ -1316,6 +1401,8 @@ main.addEventListener('click', async (e) => {
     case 'delC':
       if (await ask(`Supprimer définitivement le chantier « ${c.nom} » et tous ses fichiers ?`, 'Supprimer')) {
         for (const m of c.medias) await DB.mdel(m.id).catch(() => {});
+        (S.delMedias ||= []).push(...c.medias.map((m) => m.id));
+        (S.tomb ||= []).push({ id: c.id, maj: Date.now(), del: true });
         S.chantiers = S.chantiers.filter((x) => x.id !== c.id); save(); go(null);
       }
       return;
@@ -1323,6 +1410,13 @@ main.addEventListener('click', async (e) => {
     case 'csv': return deliver(new Blob([csv(c)], { type: 'text/csv' }), fname(c, 'csv'));
     case 'pdf': return report(c);
     case 'metreCsv': return deliver(new Blob([metreCsv(c)], { type: 'text/csv' }), fname(c, 'csv').replace('.csv', '_metre.csv'));
+    case 'cloud': return openCloud();
+    case 'envoi': {
+      if (busy) return toast('Attends la fin de la transcription');
+      try { await envoiCloud(c); job(null); toast('Dossier envoyé au bureau ✓ ' + dossierNom(c), 5000); render(); }
+      catch (er) { job(null); toast('Envoi impossible : ' + er.message + '. Réessaie avec internet, ou utilise le fichier ZIP.', 7000); }
+      return;
+    }
     case 'dossier': {
       if (busy) return toast('Attends la fin de la transcription');
       let z;
@@ -1427,6 +1521,7 @@ main.addEventListener('keydown', (e) => {
     const q = await navigator.storage?.estimate?.();
     if (q && $('#quota')) $('#quota').textContent = `Espace utilisé : ${(q.usage / 1e6).toFixed(0)} Mo sur ${(q.quota / 1e9).toFixed(1)} Go disponibles`;
   } catch (e) { /* facultatif */ }
+  Cloud.auto(syncRun, $('#cloud'), openCloud);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 }
