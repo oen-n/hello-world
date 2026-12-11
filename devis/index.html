@@ -20,6 +20,7 @@
   <button class="back" id="back" hidden aria-label="Retour">‹</button>
   <div class="ttl"><small id="crumb">Devis Lefort</small><h1 id="title">Mes devis</h1></div>
   <span class="save" id="save" aria-live="polite"></span>
+  <button class="cloud" id="cloud" type="button" aria-label="Synchronisation Dropbox"></button>
 </header>
 <main id="main"></main>
 <div class="ov" id="ov" hidden><div class="ovbox" role="dialog" aria-modal="true"><div id="ovbody"></div></div></div>
@@ -27,6 +28,8 @@
 <div id="print" aria-hidden="true"></div>
 <input type="file" id="fCsv" accept=".csv,text/csv" hidden>
 <input type="file" id="fJson" accept=".json,application/json" hidden>
+<script src="../commun/config.js"></script>
+<script src="../commun/cloud.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

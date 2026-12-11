@@ -207,3 +207,8 @@ table.mt tr.tot th{color:var(--ink);font-size:14px;border-bottom:0}
 .vf .vr{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 9%,transparent)}.vf .vr span{color:var(--warn)}
 .vf .vo{border-color:#d08c00;background:color-mix(in srgb,#d08c00 10%,transparent)}.vf .vo span{color:#b86e00}
 .vf .vi{border-color:var(--line)}.vf .vi span{color:var(--mute)}
+
+/* Pastille de synchronisation Dropbox (commun/cloud.js) */
+.cloud{border:0;border-radius:999px;padding:8px 12px;min-height:40px;font:700 13px/1 inherit;background:#2a3136;color:#fff;cursor:pointer;white-space:nowrap}
+.cloud[data-s="idle"]{background:#14875a}.cloud[data-s="busy"]{background:#1d4fc4}.cloud[data-s="err"]{background:#b3261e}.cloud[data-s="wait"]{background:#6b5d16}
+.cloud:empty{display:none}

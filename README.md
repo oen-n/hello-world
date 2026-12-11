@@ -149,3 +149,18 @@ En ligne : `https://oen-n.github.io/hello-world/devis/`. Devis par lots à parti
 - **Mon entreprise** : SIRET, TVA, RM, assurance décennale, RGE, médiateur, validité, acompte, conditions de paiement.
 - **Devis** : quantités du métré en un geste, sous-totaux par lot, remise, TVA par taux (5,5 / 10 / 20 %), acompte, versions V1, V2…, PDF nommé `AAAA-MM-JJ_Devis_V1_<n°>_<CLIENT>.pdf` pour `03_Devis`.
 - Sauvegarde JSON pour passer les devis et les tarifs de la tablette à l'ordinateur.
+
+## ☁️ Synchronisation Dropbox (dossiers `commun/` et `connexion/`)
+
+Relevé et Devis se synchronisent par Dropbox : tablette, téléphone et ordinateur ont les mêmes chantiers, photos, vidéos, devis, infos de l'entreprise et tarifs. Sans internet, tout marche comme avant et part au retour du réseau.
+
+| Fichier | Rôle |
+|---|---|
+| `commun/config.js` | **La clé de l'appli Dropbox** (`LEFORT_DROPBOX_KEY`), une fois l'appli Dropbox créée |
+| `commun/cloud.js` | Connexion (OAuth PKCE, sans secret), envoi par morceaux des grosses vidéos, synchronisation fiche par fiche, pastille ☁ |
+| `connexion/index.html` | Relier un appareil (redirection, ou code à coller sur iPhone), réglages, marche à suivre pour créer l'appli Dropbox |
+
+Dans le Dropbox, sous `/LEFORT` : `01_CHANTIERS/…` (dossiers du bureau, remplis par « Envoyer au bureau » et « Ranger dans le dossier du chantier ») et `_APPLI_ne_pas_toucher/` (données des applis).
+En cas de modification d'une même fiche sur deux appareils, la plus récente gagne ; les pièces, photos et vidéos ajoutées des deux côtés sont gardées.
+
+Créer l'appli Dropbox : dropbox.com/developers/apps → Scoped access, Full Dropbox → permissions `files.metadata.read`, `files.content.read`, `files.content.write` → Redirect URI `https://oen-n.github.io/hello-world/connexion/` → copier l'App key dans `commun/config.js`.

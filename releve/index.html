@@ -20,6 +20,7 @@
   <button class="back" id="back" hidden aria-label="Retour">‹</button>
   <div class="ttl"><small id="crumb">Relevé de chantier</small><h1 id="title">Mes chantiers</h1></div>
   <span class="save" id="save" aria-live="polite"></span>
+  <button class="cloud" id="cloud" type="button" aria-label="Synchronisation Dropbox"></button>
 </header>
 <main id="main"></main>
 
@@ -37,6 +38,8 @@
 <input type="file" id="fFiles" accept="image/*,video/*,audio/*" multiple hidden>
 <input type="file" id="fBackup" accept=".json,application/json" hidden>
 
+<script src="../commun/config.js"></script>
+<script src="../commun/cloud.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
