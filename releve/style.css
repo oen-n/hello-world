@@ -212,3 +212,26 @@ table.mt tr.tot th{color:var(--ink);font-size:14px;border-bottom:0}
 .cloud{border:0;border-radius:999px;padding:8px 12px;min-height:40px;font:700 13px/1 inherit;background:#2a3136;color:#fff;cursor:pointer;white-space:nowrap}
 .cloud[data-s="idle"]{background:#14875a}.cloud[data-s="busy"]{background:#1d4fc4}.cloud[data-s="err"]{background:#b3261e}.cloud[data-s="wait"]{background:#6b5d16}
 .cloud:empty{display:none}
+
+/* Murs arrondis */
+.arcs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}
+.arcs b{font-size:15px;margin-right:4px}
+.arcs .btn.on{background:var(--plan);border-color:var(--plan);color:#fff}
+.walls .arcf{background:var(--plan-soft);border-radius:12px;padding:4px 6px}
+
+/* Feuilles blanches */
+.fl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.fth{display:flex;flex-direction:column;gap:4px;padding:0;border:2px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden;cursor:pointer;color:var(--ink);font:inherit;text-align:left}
+.fth svg{width:100%;height:auto;display:block;border-bottom:1px solid var(--line)}
+.fth span{padding:4px 8px 6px;font-size:13px;font-weight:700}
+body.noscroll{overflow:hidden}
+.sheet{position:fixed;inset:0;z-index:15;background:#8a949b;display:flex;flex-direction:column}
+.shbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px max(10px,env(safe-area-inset-left));padding-top:calc(8px + env(safe-area-inset-top));background:var(--card);border-bottom:1px solid var(--line)}
+.shbar #shNom{flex:1 1 180px;min-width:140px;min-height:40px;padding:6px 10px}
+.shg{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.shc{width:36px;height:36px;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 2px var(--line);cursor:pointer}
+.shc.on{box-shadow:0 0 0 3px var(--acc)}
+.shbar .btn.on{background:var(--plan);border-color:var(--plan);color:#fff}
+.shpad{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:10px}
+.shpad svg{max-width:100%;max-height:100%;width:auto;height:100%;aspect-ratio:1400/990;touch-action:none;box-shadow:0 4px 20px rgba(0,0,0,.25);border-radius:4px;background:#fff}
+#print .fe{max-width:16cm;border:0.5pt solid #999}

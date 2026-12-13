@@ -16,6 +16,10 @@ Une fois ouverte, elle marche sans internet. Les chantiers restent **sur l'appar
    d'un trait avec le doigt (les murs sont redressés) ou toucher chaque coin, puis mesurer les murs 1, 2, 3…
    Le mur à mesurer s'allume sur le croquis. Un ou deux murs sans mesure sont calculés,
    et l'appli indique l'écart de fermeture : un gros écart veut dire qu'une cote est fausse.
+   **Mur courbe ou angle arrondi** : sous les murs, toucher « ⌒ » et le numéro du mur. Mesurer au laser la corde
+   (d'un coin à l'autre, en ligne droite) dans « Mur », puis la flèche (l'écart entre la corde et le mur, au milieu),
+   et dire s'il est bombé vers l'extérieur ou l'intérieur. Surface, périmètre, métré et DXF (entité ARC) en tiennent compte.
+   Pour un angle arrondi : dessiner un petit mur qui coupe l'angle, puis l'arrondir.
 4. **Ouvertures** : portes, fenêtres, radiateurs… avec le mur, la distance depuis le coin gauche
    (vu de l'intérieur), la largeur, la hauteur et l'allège.
 5. **Équipements** : sous le croquis, choisir Prise, Interrupteur, Point lumineux, Arrivée d'eau,
@@ -23,9 +27,13 @@ Une fois ouverte, elle marche sans internet. Les chantiers restent **sur l'appar
    (distance depuis le coin gauche estimée d'après le dessin) ; au milieu, c'est un plafonnier ou un point au sol.
    Toucher un repère pour noter sa hauteur, sa distance exacte au laser, une note, ou le supprimer.
    Ils sortent dans le rapport, le DXF (calque EQUIPEMENTS) et le tableau des cotes.
-6. **Photos, vidéos, notes vocales** avec les boutons en bas, ou **Dicter** une note écrite.
-7. **Cocher la checklist** « À ne pas oublier » de chaque pièce et celle du chantier.
-8. **Avant de partir**, toucher **J'ai fini la visite** (en haut du chantier) : l'appli liste ce qui manque,
+6. **Dessins libres** : « Nouvelle feuille » dans le chantier ou dans une pièce ouvre une feuille blanche
+   (détail, coupe, façade, escalier, schéma électrique…). Crayon en 5 couleurs et 3 épaisseurs, trait droit,
+   gomme, annuler. Avec un stylet, la paume posée sur l'écran ne dessine pas. Les feuilles sont dans le rapport
+   et en SVG dans le dossier pour le bureau (`dessins/`).
+7. **Photos, vidéos, notes vocales** avec les boutons en bas, ou **Dicter** une note écrite.
+8. **Cocher la checklist** « À ne pas oublier » de chaque pièce et celle du chantier.
+9. **Avant de partir**, toucher **J'ai fini la visite** (en haut du chantier) : l'appli liste ce qui manque,
    pièce par pièce. En rouge ce qui est indispensable (mur pas mesuré, pièce qui ne se referme pas,
    ouverture sans mur), en orange ce qui est à vérifier (hauteur sous plafond, cotes d'ouverture,
    pièce sans photo, checklist), en gris ce qui peut se faire au bureau. « Ouvrir » mène à la pièce.
