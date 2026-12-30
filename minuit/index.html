@@ -185,20 +185,44 @@ function fold(evs){const n=G.n,z={g:0,m:0,at:{},dead:{},pub:{},bodies:[],meet:nu
   else if(e=="clore"&&z.meet&&t>=z.meet.t+att(DUREE_VOTE)-5)close(t)}
  if(z.g&&!z.win&&(demo?T()>=FINAL:now()>=FINTS))end("tueurs");
  return z}
-const SRV=(()=>{try{return localStorage.getItem("minuit-serveur")}catch(e){}})()||"https://ntfy.sh";
+/* ===== Liaison entre les appareils =====
+   L'écran du salon est le serveur : les téléphones s'y relient directement (WebRTC). Il date chaque action,
+   la garde en mémoire et la renvoie à tous. PeerJS ne sert qu'à se trouver au moment de la connexion. */
+const SRV=(()=>{try{return JSON.parse(localStorage.getItem("minuit-serveur"))}catch(e){}})()||{};
 const topic=()=>{const q=rng(JSON.stringify(real.r));return"minuit-"+real.r.k+"-"+Array.from({length:12},()=>Math.floor(q()*36).toString(36)).join("")};
-let es=null,esFor="",out=[],busy=false;
-function link(){const want=!demo&&real.r?topic():"";if(want==esFor&&(!es||es.readyState<2))return;es?.close();es=null;online=false;esFor=want;if(!want)return;
- es=new EventSource(SRV+"/"+want+"/sse?since=all");es.onopen=()=>{online=true;net()};es.onerror=()=>{online=false;net()};es.onmessage=e=>{try{take(JSON.parse(e.data))}catch(x){}}}
-function take(d){if(d.event!="message"||real.ev.some(x=>x.id==d.id))return;let x;try{x=JSON.parse(d.message)}catch(e){return}
- if(!x||typeof x!="object")return;real.ev.push({...x,id:String(d.id),t:+d.time});real.ev.sort((a,b)=>a.t-b.t||(a.id<b.id?-1:1));real.ev=real.ev.slice(-800);save();if(!demo)news()}
-function send(e,o={},alerte){const S=cur().s,x={e,g:Z.g,m:Z.m,p:S.me,...o};
+let peer=null,peerFor="",cx=null,vuA=0,essai=0,dernier=0,out=[];const clients=new Set();
+const script=u=>new Promise((ok,no)=>{const x=document.createElement("script");x.src=u;x.onload=ok;x.onerror=()=>{x.remove();no()};document.head.append(x)});
+let libP;const charge=()=>self.Peer?Promise.resolve():libP||(libP=script("https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js").catch(e=>{libP=null;throw e}));
+function coupe(){const p=peer;peer=null;cx=null;clients.clear();online=false;try{p?.destroy()}catch(e){}net()}
+function link(){const want=!demo&&real.r&&RELIE&&(real.tab||real.s.me!==null)?(real.tab?"T":"J")+topic():"";
+ if(want!==peerFor){coupe();peerFor=want;essai=0}
+ if(!want||peer||Date.now()<essai)return;essai=Date.now()+4000;
+ charge().then(()=>{if(peer||peerFor!==want)return;real.tab?serveur():client()}).catch(()=>{})}
+function serveur(){const p=peer=new Peer(topic(),SRV);
+ p.on("open",()=>{online=true;net()});
+ p.on("disconnected",()=>{if(peer===p&&!p.destroyed)setTimeout(()=>{try{p.reconnect()}catch(e){}},2000)});
+ p.on("error",e=>{if(peer!==p)return;if(e.type=="unavailable-id"){toast("Un autre écran du salon est déjà ouvert, ou il se ferme. Nouvel essai…");coupe();essai=Date.now()+6000}else if(!p.open&&!clients.size)coupe()});
+ p.on("connection",c=>{c.on("open",()=>{clients.add(c);c.send({ev:real.ev});net()});c.on("close",()=>{clients.delete(c);net()});c.on("error",()=>clients.delete(c));
+  c.on("data",d=>{if(d&&d.x)date(d.x);else if(d&&Array.isArray(d.ev))ajoute(d.ev,true)})})}
+function client(){const p=peer=new Peer(SRV);const raté=()=>{if(peer===p){coupe();essai=Date.now()+2500}};vuA=Date.now()+8000;
+ p.on("open",()=>{const c=cx=p.connect(topic(),{reliable:true,serialization:"json"});
+  c.on("open",()=>{if(peer!==p)return;online=true;vuA=Date.now();c.send({ev:real.ev});net();flush()});
+  c.on("data",d=>{vuA=Date.now();if(d&&Array.isArray(d.ev))ajoute(d.ev)});c.on("close",raté);c.on("error",raté)});
+ p.on("error",raté)}
+const diffuse=d=>{for(const c of clients)try{c.send(d)}catch(e){clients.delete(c)}};
+function date(x){if(typeof x!="object"||real.ev.some(y=>y.k&&y.k===x.k)){diffuse({ev:real.ev.filter(y=>y.k===x.k)});return}
+ dernier=Math.max(Date.now(),dernier+1);ajoute([{...x,id:String(dernier),t:Math.floor(dernier/1000)}],true)}
+function ajoute(L,relaye){const N=L.filter(x=>x&&typeof x=="object"&&typeof x.id=="string"&&typeof x.t=="number"&&!real.ev.some(y=>y.id===x.id));
+ out=out.filter(o=>!L.some(x=>x&&x.k===o.k));if(!N.length)return;
+ real.ev=[...real.ev,...N].sort((a,b)=>a.id<b.id?-1:1).slice(-800);if(relaye)diffuse({ev:N});save();news()}
+function send(e,o={}){const S=cur().s,x={e,g:Z.g,m:Z.m,p:S.me,...o};
  if(demo){demo.ev.push({...x,id:demo.ev.length,t:now()});news();return}
- out.push([topic(),JSON.stringify(x)]);if(alerte)out.push([topic()+"-alerte?priority=high&title=Op%C3%A9ration%20Minuit",alerte]);flush()}
-async function flush(){if(busy||!out.length)return;busy=true;
- while(out.length){try{const r=await fetch(SRV+"/"+out[0][0],{method:"POST",body:out[0][1]});if(!r.ok)throw r.status;const d=await r.json();out.shift();take(d)}catch(e){online=false;net();toast(e===429?"Trop de messages envoyés depuis cette connexion : passe du Wi-Fi à la 4G (ou l'inverse).":"Pas encore envoyé, nouvel essai dans quelques secondes. Vérifie ta connexion.");break}}busy=false}
-setInterval(()=>{flush();if(es&&es.readyState==2)link()},5000);
-const net=()=>{const x=$("net");if(x)x.textContent=demo?"Démo":online?"Téléphones reliés":"Connexion en cours…"};
+ x.k=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+ if(real.tab)return date(x);
+ out.push(x);flush();setTimeout(()=>{if(out.includes(x))toast("Pas encore envoyé : liaison perdue avec l'écran du salon. Ça repart tout seul dès qu'elle revient.")},3000)}
+function flush(){if(cx?.open)for(const x of out)try{cx.send({x})}catch(e){}}
+setInterval(()=>{if(real.tab)diffuse({ping:1});else if(peer&&Date.now()-vuA>15000){coupe();essai=0}link();flush()},4000);
+const net=()=>{const x=$("net");if(x)x.textContent=demo?"Démo":real.tab?(online?clients.size+" téléphone"+(clients.size>1?"s":"")+" relié"+(clients.size>1?"s":""):"Connexion en cours…"):online?"Relié au salon":"Recherche de l'écran du salon…"};
 // Compare l'état avant/après un message pour prévenir le joueur
 function news(){const a=Z;render();const b=Z,me=cur().s.me;if(!a)return;if(real.tab&&!demo){annonce(a,b);render();return}if(me===null)return;
  if(b.g!=a.g){tab="role";open=false;render();toast("Nouvelle partie : découvre ton rôle.");signal()}
@@ -233,7 +257,7 @@ function ball(){let g="";const R=92;
  <path d="M-14 68Q4 76 20 64" stroke="#1c020f" stroke-width="6" stroke-linecap="round" fill="none"/>
  ${[[-122,-30,11],[124,-10,14],[-116,52,8],[112,-112,9],[-98,-116,12]].map(([x,y,r])=>`<path d="M${x} ${y-r}Q${x} ${y} ${x+r} ${y}Q${x} ${y} ${x} ${y+r}Q${x} ${y} ${x-r} ${y}Q${x} ${y} ${x} ${y-r}Z" fill="#fff"/>`).join("")}</svg>`}
 
-const RULES=`<h2>Tuer, trouver, voter</h2><ol><li>Quelqu'un touche « Lancer la partie » : chaque téléphone reçoit un <b>rôle secret</b>. À onze, il y a deux Tueurs.</li>
+const RULES=`<h2>Tuer, trouver, voter</h2><p><b>Avant de jouer :</b> un appareil reste ouvert au salon, sur « Écran du salon ». Tous les téléphones se mettent sur le même Wi-Fi que lui.</p><ol><li>Quelqu'un touche « Lancer la partie » : chaque téléphone reçoit un <b>rôle secret</b>. À onze, il y a deux Tueurs.</li>
 <li><b>Quand tu changes de pièce, touche-la sur la carte.</b> C'est ta position, et personne d'autre ne la voit. Le jeu te la redemande toutes les dix minutes.</li>
 <li>Un Tueur ne peut tuer que s'il est <b>seul dans une pièce avec sa victime</b>. Premier meurtre possible après 10 minutes, puis un toutes les 15 minutes par Tueur.</li>
 <li>Tu es mort ? <b>Reste sur place en silence</b> jusqu'à ce qu'on te trouve, dix minutes au maximum. Ne dis jamais qui t'a eu.</li>
@@ -257,7 +281,7 @@ function setup(){
   return`<h1>Ta bande</h1><p>Écris les prénoms de tout le monde, toi compris.</p>${L("n","Prénom")}<h2>Les pièces</h2><p>Elles forment la carte. Dehors compte aussi, si vous y allez.</p>${L("p","Pièce")}<button class="p w" data-a="create">Créer la partie</button><button class="w" data-a="v:">Retour</button>`}
  return`<div class="hero">${ball()}<h1>Opération Minuit</h1><p>Des Tueurs parmi vous, une carte, des corps à trouver. Survis jusqu'à minuit.</p></div>
  ${RELIE?`<button class="p w" data-a="v:new">Créer la partie</button><button class="t w" data-a="v:code">J'ai reçu une invitation</button><button class="w" data-a="demo">Essayer une démo</button>`:`<button class="p w" data-a="demo">Essayer la démo</button><p><small>Cette page est une démo pour une personne. La vraie partie se joue sur le site du jeu.</small></p>`}${RULES}`}
-function pick(){return`<div class="hero">${ball()}<h1>Qui es-tu ?</h1><p>Touche ton prénom. Pas celui du voisin, on te voit.</p></div><div class="names">${G.names.map((n,i)=>`<button id="p${i}" data-a="me:${i}">${esc(n)}</button>`).join("")}</div>${demo?"":`<h2>Écran du salon</h2><p>Une tablette posée au milieu sert de buzzer, d'alarme et de chrono pour tout le monde.</p><button class="t w" data-a="tab1">Cet appareil est l'écran du salon</button>`}${demo||PRENOMS.length?"":share()}`}
+function pick(){return`<div class="hero">${ball()}<h1>Qui es-tu ?</h1><p>Touche ton prénom. Pas celui du voisin, on te voit.</p></div><div class="names">${G.names.map((n,i)=>`<button id="p${i}" data-a="me:${i}">${esc(n)}</button>`).join("")}</div>${demo?"":`<h2>Écran du salon</h2><p>Indispensable : c'est lui qui relie tous les téléphones. Branche-le, garde cette page ouverte toute la soirée, et mettez tout le monde sur le même Wi-Fi.</p><button class="t w" data-a="tab1">Cet appareil est l'écran du salon</button>`}${demo||PRENOMS.length?"":share()}`}
 const share=()=>`<h2>Inviter les autres</h2><p>Envoie ce message dans le groupe. Gardez tous le même navigateur du début à la fin.</p><textarea id="msg" readonly>${esc(msg())}</textarea><button class="t w" data-a="copy">Copier le message</button>`;
 const lien=()=>location.href.split("#")[0]+"#"+enc(real.r);
 const msg=()=>"Opération Minuit : ouvre ce lien et touche ton prénom.\n"+lien();
@@ -267,7 +291,7 @@ function plan(){const S=cur().s,n=G.rooms.length,W=[4,2,3,3,2,4];
  return`<div class="plan">${G.rooms.map((x,i)=>{const b=S.room===i?Z.bodies.filter(b=>b.r===i&&b.v!=S.me):[];return`<button id="r${i}" data-a="room:${i}" aria-pressed="${S.room===i}" class="${b.length?"corps":""}" style="grid-column:span ${i==n-1&&n%2?6:W[i%6]}"><span>${esc(x)}</span>${b.map(b=>`<svg viewBox="0 0 40 40" width="38" aria-hidden="true"><path d="M6 38V18a14 14 0 0 1 28 0v20Z" fill="#2b0417"/><path d="M20 12v16M14 18h12" stroke="#ffe3ec" stroke-width="4"/></svg><b>${nm(b.v)}</b>`).join("")}${S.room===i&&!b.length?"<b>Tu es ici</b>":""}</button>`}).join("")}</div>`}
 function carte(){const S=cur().s,b=Z.bodies.filter(b=>b.r===S.room&&b.v!=S.me),d=mort();
  let h=`<div class="hero s">${ball()}<div><b>${esc(G.names[S.me])}${Z.g&&d?" · Fantôme":""}</b><div class="big" id="cd"></div><small>avant minuit · ${score()} pt<br><span id="net"></span></small></div></div>`;
- if(!Z.g)h+=`<div class="file"><p class="txt">Attendez que tout le monde ait choisi son prénom, puis une seule personne lance.</p><button class="p w" data-a="new">Lancer la partie</button></div>`;
+ if(!Z.g)h+=`<div class="file"><p class="txt">L'écran du salon doit être allumé. Attendez que tout le monde ait choisi son prénom, puis une seule personne lance.</p><button class="p w" data-a="new">Lancer la partie</button></div>`;
  else if(Z.win)h+=`<div class="file"><div class="big" style="color:inherit">${CAMP[Z.win]} !</div>${G.names.map((_,i)=>`<div class="li"><span>${nm(i)}${Z.dead[i]?" (mort)":""}</span><b>${ROLES[Z.role[i]][0]}</b></div>`).join("")}${T()<FINAL?`<button class="p w" data-a="new">Relancer avec de nouveaux rôles</button>`:""}</div>`;
  else{
   if(d)h+=`<div class="file"><div class="big" style="color:inherit">${{kill:"Tu es mort",vote:"Le vote t'a sorti",lien:"Ton Inséparable est mort"}[d]}</div><p>${d=="kill"&&!Z.pub[S.me]?"Reste sur place en silence jusqu'à ce qu'on te trouve. Pas un mot sur ton assassin.":d=="lien"&&!Z.pub[S.me]?"Tu meurs avec lui. Garde le silence : ce sera annoncé à la prochaine réunion.":"Tu es un fantôme : tes missions continuent, mais plus de vote ni d'indice."}</p></div>`;
@@ -312,7 +336,7 @@ function mission(){const S=cur().s,n=nslots();
 const acts=s=>{const v=cur().s.m[s];return`<div class="row"><button id="ok${s}" data-a="m:${s}:ok" aria-pressed="${v=="ok"}">Réussie</button><button id="ko${s}" data-a="m:${s}:ko" aria-pressed="${v=="ko"}">On m'a grillé</button></div>`};
 const step=(k,v,l="")=>`<span class="row" style="align-items:center;flex-wrap:nowrap"><button id="${k}-" data-a="st:${k}:-1" aria-label="Moins ${l}">−</button><b style="min-width:26px;text-align:center">${v}</b><button id="${k}+" data-a="st:${k}:1" aria-label="Plus ${l}">+</button></span>`;
 
-function regles(){return`<h1>Règles</h1>${RULES}${demo?"":`<h2>Être prévenu, téléphone verrouillé</h2><p>Facultatif : installe l'appli gratuite <b>ntfy</b>, touche +, et abonne-toi à ce sujet. Elle sonne à chaque réunion.</p><textarea id="sub" readonly style="min-height:70px">${topic()}-alerte</textarea>`}
+function regles(){return`<h1>Règles</h1>${RULES}
  ${demo||PRENOMS.length?"":share()}${demo?"":`<h2>Réglages</h2>${view=="chg"?`<p>Tes points de mission sur ce téléphone seront effacés.</p><div class="row"><button class="p" data-a="reset">Changer de joueur</button>${PRENOMS.length?"":`<button class="p" data-a="quit">Quitter la partie</button>`}<button data-a="v:">Annuler</button></div>`:view=="force"?`<p>La partie en cours s'arrête pour tout le monde.</p><div class="row"><button class="p" data-a="new">Oui, tout relancer</button><button data-a="v:">Annuler</button></div>`:`<div class="row"><button data-a="v:chg">Changer de joueur</button><button data-a="v:force">Relancer une partie</button></div>`}`}`}
 function final(){const S=cur().s,s=score();let h=`<h1>Scores</h1><h2>Ton score : ${s}</h2>`;
  if(T()<FINAL)return h+`<p>Le classement ouvre à <b>${hh(FINAL)}</b>. Valide tes missions réussies avant.</p>`;
@@ -335,9 +359,9 @@ function salon(){const V=G.names.map((_,i)=>i).filter(i=>!Z.pub[i]),m=Z.meet;
  else if(Z.win)d=`<div class="file"><div class="big" style="color:inherit">${CAMP[Z.win]} !</div>${G.names.map((_,i)=>`<div class="li"><span>${nm(i)}${Z.dead[i]?" (mort)":""}</span><b>${ROLES[Z.role[i]][0]}</b></div>`).join("")}<button class="p w" data-a="new">Relancer avec de nouveaux rôles</button></div>`;
  else d=`<button class="buzz" data-a="v:buzz">Buzzer<small>Réunion d'urgence</small></button>${Z.last?`<p style="text-align:center"><b>Dernier vote :</b> ${Z.last.out===null?"personne n'est sorti.":nm(Z.last.out)+" est sorti ("+ROLES[Z.role[Z.last.out]][0]+")."}</p>`:""}<p style="text-align:center"><b>En vie, a priori :</b> ${V.map(nm).join(", ")}</p>`;
  return son+`<div class="duo">${tete}<div>${d}</div></div><p style="text-align:center;margin-top:40px"><button data-a="tab0">Quitter l'écran du salon</button></p>`}
-let lib;
+let qrP;
 function qr(){const q=$("qr");if(!q)return;const put=()=>{try{const c=qrcode(0,"L");c.addData(lien());c.make();q.innerHTML=c.createSvgTag({cellSize:4,margin:12,scalable:true})}catch(e){q.textContent="QR code indisponible : envoie le lien depuis un téléphone (onglet Règles)."}};
- if(self.qrcode)return put();if(!lib){lib=document.createElement("script");lib.src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js";document.head.append(lib)}lib.addEventListener("load",()=>$("qr")&&qr());lib.addEventListener("error",put)}
+ if(self.qrcode)return put();(qrP=qrP||script("https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js")).then(()=>$("qr")&&put(),()=>{qrP=null;put()})}
 function dire(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="fr-FR";speechSynthesis.speak(u)}catch(e){}}
 function alarme(){for(let i=0;i<4;i++)setTimeout(signal,i*700)}
 function annonce(a,b){const n=i=>G.names[i];
@@ -390,7 +414,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b
  else if(a=="tab1"){real.tab=true;real.s.me=null;view="";veille();topp=true}
  else if(a=="tab0"){real.tab=false;view="";topp=true}
  else if(a=="son"){dire("Le son est activé.")}
- else if(a=="bz"){view="";send("urgence",{p:+x},"Réunion d'urgence ! Rassemblement.");setTimeout(()=>{if(!Z.meet&&!out.length)toast("Pas de réunion possible pour cette personne.")},1500)}
+ else if(a=="bz"){view="";send("urgence",{p:+x});setTimeout(()=>{if(!Z.meet)toast("Pas de réunion possible pour cette personne.")},1500)}
  else if(a=="ici"){S.vu=now()}
  else if(a=="bouge"){tab="carte";S.vu=now();view="";save();render();document.querySelector(".plan")?.scrollIntoView({block:"center"});return}
  else if(a=="copy"){const ok=()=>toast("Message copié."),no=()=>{$("msg").focus();$("msg").select();toast("Copie bloquée : le texte est sélectionné, copie-le à la main.")};try{navigator.clipboard.writeText(msg()).then(ok,no)}catch(e){no()}return}
@@ -401,11 +425,11 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b
  else if(a=="me"){S.me=+x;tab="carte";topp=true}
  else if(a=="tab"){tab=x;open=false;view="";topp=true}
  else if(a=="room"){if(S.room!==+x)S.log=[...S.log,[now(),+x]].slice(-200);S.room=+x;S.vu=now();save();render();if(!mort()&&Z.g&&Z.bodies.some(b=>b.r===+x&&b.v!=S.me))scrollTo(0,0);return}
- else if(a=="new"){view="";tab="role";open=false;if(demo){const R=G;ouvreDemo();const o=["tueur","detective","medecin","vengeur","bouffon","garde","maire","jumeau","innocent"];S.me=R.roles(Z.g+1).role.indexOf(o[Z.g%9]);render();topp=true}else{send("new",{g:Z.g+1},"Nouvelle partie : ouvre le jeu et découvre ton rôle.");return}}
+ else if(a=="new"){view="";tab="role";open=false;if(demo){const R=G;ouvreDemo();const o=["tueur","detective","medecin","vengeur","bouffon","garde","maire","jumeau","innocent"];S.me=R.roles(Z.g+1).role.indexOf(o[Z.g%9]);render();topp=true}else{send("new",{g:Z.g+1});return}}
  else if(a=="kill"){const k=Z.role[S.me]=="tueur";if(S.room===null)return;open=false;if(k)card=true;send("kill",{v:+x,r:S.room});topp=true}
  else if(a=="soin")send("soin",{v:+x});
- else if(a=="corps")return send("corps",{v:+x},"Un corps a été trouvé ! Réunion immédiate.");
- else if(a=="urgence"){view="";return send("urgence",{},"Réunion d'urgence ! Rassemblement.")}
+ else if(a=="corps")return send("corps",{v:+x});
+ else if(a=="urgence"){view="";return send("urgence",{})}
  else if(a=="vote")return send("vote",{v:+x});
  else if(a=="clore")return send("clore");
  else if(a=="score")return send("score",{v:score()});
@@ -421,9 +445,11 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b
 document.addEventListener("input",e=>{const d=e.target.dataset;
  if(d.k){real.draft[d.k][d.n]=e.target.value;save()}
  else if(e.target.id=="hr"){demoT=+e.target.value;$("hrt").textContent=hh(demoT);open=false;card=false;main()}});
-document.addEventListener("visibilitychange",()=>{if(document.hidden){if(open){open=false;main()}}else{es?.close();link();flush();veille()}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){if(open){open=false;main()}}else{if(!real.tab&&peer&&Date.now()-vuA>5000)coupe();essai=0;link();flush();veille()}});
 addEventListener("hashchange",()=>{invite();render()});
-addEventListener("online",()=>{es?.close();link();flush()});
+addEventListener("online",()=>{if(!real.tab)coupe();essai=0;link()});
+addEventListener("pagehide",()=>{try{peer?.destroy()}catch(e){}});
+addEventListener("pageshow",e=>{if(e.persisted){coupe();essai=0;link()}});
 invite();render();veille();setInterval(tick,1000);
 }
 </script></body></html>
