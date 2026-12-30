@@ -45,9 +45,14 @@ ol{padding-left:22px}li{margin:7px 0}
 .plan{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;background:var(--pale);padding:7px;border-radius:10px}
 .plan button{min-height:92px;border-radius:3px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;text-align:left;padding:10px;overflow-wrap:anywhere;line-height:1.2}
 .plan b{font-size:14px}.plan .corps[aria-pressed=true]{background:var(--pink)}
+#rap{position:fixed;left:16px;right:16px;bottom:84px;max-width:608px;margin:auto;background:var(--pale);color:var(--ink);border-radius:16px;padding:14px;z-index:3}#rap:empty{display:none}#rap .row{margin-top:8px}#rap button{background:var(--pink);color:var(--ink)}
+.salon main{max-width:1180px;padding:28px}.duo{min-height:82vh;display:grid;gap:28px;align-items:center}.salon .geant{font-size:clamp(56px,11vw,120px)}.salon .file .txt{font-size:26px}
+@media(min-width:760px){.duo{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.buzz{display:block;width:min(100%,400px);aspect-ratio:1;border-radius:50%;margin:0 auto 24px;background:var(--pink);color:var(--ink);font:400 clamp(44px,7vw,68px)/1.1 "Titan One",Rubik,sans-serif;border:14px solid #ff8fb4;box-shadow:0 18px 0 #a01549}.buzz:active{transform:translateY(12px);box-shadow:0 6px 0 #a01549}.buzz small{display:block;font:800 18px Rubik,sans-serif;margin-top:8px}
+#qr svg{display:block;width:min(100%,340px);height:auto;background:#fff;border-radius:12px;margin:0 auto}
 [hidden]{display:none!important}
 </style></head><body>
-<div id="demo"></div><main id="app"></main><div id="nav"></div><div id="toast" role="status"></div>
+<div id="demo"></div><main id="app"></main><div id="nav"></div><div id="rap"></div><div id="toast" role="status"></div>
 <script>
 {
 /* ===== À PERSONNALISER =====
@@ -126,7 +131,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const hh=m=>Math.floor(m/60)%24+"h"+(m%60?String(m%60).padStart(2,"0"):"");
 const now=()=>Date.now()/1000;
 const blank=()=>({me:null,room:null,m:{},j:null,c:0,f:0,inv:{},log:[]});
-let real={r:null,s:blank(),draft:null,ev:[]};
+let real={r:null,s:blank(),draft:null,ev:[],tab:false},attente=null;
 try{real=Object.assign(real,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){}
 real.s=Object.assign(blank(),real.s);
 if(PRENOMS.length)real.r={n:PRENOMS,p:PIECES,k:"reveillon2027"};
@@ -195,7 +200,7 @@ async function flush(){if(busy||!out.length)return;busy=true;
 setInterval(()=>{flush();if(es&&es.readyState==2)link()},5000);
 const net=()=>{const x=$("net");if(x)x.textContent=demo?"Démo":online?"Téléphones reliés":"Connexion en cours…"};
 // Compare l'état avant/après un message pour prévenir le joueur
-function news(){const a=Z;render();const b=Z,me=cur().s.me;if(!a||me===null)return;
+function news(){const a=Z;render();const b=Z,me=cur().s.me;if(!a)return;if(real.tab&&!demo){annonce(a,b);render();return}if(me===null)return;
  if(b.g!=a.g){tab="role";open=false;render();toast("Nouvelle partie : découvre ton rôle.");signal()}
  else if(b.win&&!a.win){tab="carte";render();toast(CAMP[b.win]+" !");signal()}
  else if(b.meet&&!a.meet){card=false;open=false;render();scrollTo(0,0);toast("Réunion ! Rassemblez-vous.");signal()}
@@ -229,12 +234,12 @@ function ball(){let g="";const R=92;
  ${[[-122,-30,11],[124,-10,14],[-116,52,8],[112,-112,9],[-98,-116,12]].map(([x,y,r])=>`<path d="M${x} ${y-r}Q${x} ${y} ${x+r} ${y}Q${x} ${y} ${x} ${y+r}Q${x} ${y} ${x-r} ${y}Q${x} ${y} ${x} ${y-r}Z" fill="#fff"/>`).join("")}</svg>`}
 
 const RULES=`<h2>Tuer, trouver, voter</h2><ol><li>Quelqu'un touche « Lancer la partie » : chaque téléphone reçoit un <b>rôle secret</b>. À onze, il y a deux Tueurs.</li>
-<li><b>Quand tu changes de pièce, touche-la sur la carte.</b> C'est ta position, et personne d'autre ne la voit.</li>
+<li><b>Quand tu changes de pièce, touche-la sur la carte.</b> C'est ta position, et personne d'autre ne la voit. Le jeu te la redemande toutes les dix minutes.</li>
 <li>Un Tueur ne peut tuer que s'il est <b>seul dans une pièce avec sa victime</b>. Premier meurtre possible après 10 minutes, puis un toutes les 15 minutes par Tueur.</li>
 <li>Tu es mort ? <b>Reste sur place en silence</b> jusqu'à ce qu'on te trouve, dix minutes au maximum. Ne dis jamais qui t'a eu.</li>
 <li>Le corps apparaît sur la carte <b>de ceux qui sont dans la même pièce</b>. Un chrono indique depuis quand la personne est morte. Touche « Signaler le corps » : tous les téléphones passent en réunion et affichent l'heure du décès, pour retrouver qui était avec elle.</li>
 <li>On débat, puis on vote sur le téléphone, trois minutes. Le plus désigné sort. Égalité ou vote blanc : personne ne sort.</li>
-<li>Chacun peut aussi convoquer <b>une réunion d'urgence</b> par partie.</li>
+<li>Chacun peut aussi convoquer <b>une réunion d'urgence</b> par partie, depuis son téléphone ou avec le buzzer de l'écran du salon.</li>
 <li>Les innocents gagnent quand tous les Tueurs sont sortis. Les Tueurs gagnent quand ils sont aussi nombreux que les autres, ou s'il en reste un à 23h30. Ensuite, on peut relancer une partie avec de nouveaux rôles.</li></ol>
 <h2>Les missions</h2><ol><li>Entre 18h et 23h25, <b>huit missions secrètes</b> tombent n'importe quand sur ton téléphone. Chacun a ses propres horaires.</li>
 <li>Réussis-les sans te faire repérer : 1 à 3 points. Les morts continuent leurs missions.</li>
@@ -243,16 +248,19 @@ const RULES=`<h2>Tuer, trouver, voter</h2><ol><li>Quelqu'un touche « Lancer la 
 <h2>Les points</h2><p>À chaque partie : 3 si ton camp gagne, 1 si tu es en vie à la fin. À 23h30, chacun envoie son score et le dernier du classement reçoit un gage.</p>
 <p><small>Une mission met quelqu'un mal à l'aise ? On passe, sans discuter. Personne ne suit quelqu'un dans la salle de bain quand elle est occupée pour de vrai.</small></p>`;
 
+function invite(){const R=dec(location.hash);if(!R||PRENOMS.length||!RELIE)return;if(real.r&&enc(real.r)==enc(R))return;if(real.r){attente=R;return}rejoint(R)}
+function rejoint(R){real.r=R;real.s=blank();real.ev=[];real.tab=false;attente=null;save()}
 function setup(){
- if(view=="code")return`<h1>Rejoindre</h1><p>Colle le message reçu dans le groupe, en entier.</p><label for="code">Code de la partie</label><textarea id="code"></textarea><button class="p w" data-a="join">Entrer dans la partie</button><button class="w" data-a="v:">Retour</button>`;
+ if(view=="code")return`<h1>Rejoindre</h1><p>Colle le message reçu dans le groupe, en entier.</p><label for="code">Invitation</label><textarea id="code"></textarea><button class="p w" data-a="join">Entrer dans la partie</button><button class="w" data-a="v:">Retour</button>`;
  if(view=="new"){const d=real.draft&&real.draft.n?real.draft:(real.draft={n:Array(11).fill(""),p:[...PIECES]});
   const L=(k,l)=>d[k].map((x,i)=>`<input id="${k}${i}" data-k="${k}" data-n="${i}" aria-label="${l} ${i+1}" placeholder="${l} ${i+1}" maxlength="16" autocomplete="off" value="${esc(x)}" style="margin-top:8px">`).join("")+`<div class="row" style="margin-top:8px"><button data-a="add:${k}">Ajouter</button><button data-a="del:${k}">Retirer</button></div>`;
   return`<h1>Ta bande</h1><p>Écris les prénoms de tout le monde, toi compris.</p>${L("n","Prénom")}<h2>Les pièces</h2><p>Elles forment la carte. Dehors compte aussi, si vous y allez.</p>${L("p","Pièce")}<button class="p w" data-a="create">Créer la partie</button><button class="w" data-a="v:">Retour</button>`}
  return`<div class="hero">${ball()}<h1>Opération Minuit</h1><p>Des Tueurs parmi vous, une carte, des corps à trouver. Survis jusqu'à minuit.</p></div>
- ${RELIE?`<button class="p w" data-a="v:new">Créer la partie</button><button class="t w" data-a="v:code">J'ai reçu un code</button><button class="w" data-a="demo">Essayer une démo</button>`:`<button class="p w" data-a="demo">Essayer la démo</button><p><small>Cette page est une démo pour une personne. La vraie partie se joue sur le site du jeu.</small></p>`}${RULES}`}
-function pick(){return`<div class="hero">${ball()}<h1>Qui es-tu ?</h1><p>Touche ton prénom. Pas celui du voisin, on te voit.</p></div><div class="names">${G.names.map((n,i)=>`<button id="p${i}" data-a="me:${i}">${esc(n)}</button>`).join("")}</div>${demo||PRENOMS.length?"":share()}`}
-const share=()=>`<h2>Inviter les autres</h2><p>Envoie ce message dans le groupe, avec le lien de la page. Tout le monde doit utiliser le même code.</p><textarea id="msg" readonly>${esc(msg())}</textarea><button class="t w" data-a="copy">Copier le message</button>`;
-const msg=()=>"Opération Minuit : ouvre le lien du jeu, touche « J'ai reçu un code » et colle ce message.\n"+enc(real.r);
+ ${RELIE?`<button class="p w" data-a="v:new">Créer la partie</button><button class="t w" data-a="v:code">J'ai reçu une invitation</button><button class="w" data-a="demo">Essayer une démo</button>`:`<button class="p w" data-a="demo">Essayer la démo</button><p><small>Cette page est une démo pour une personne. La vraie partie se joue sur le site du jeu.</small></p>`}${RULES}`}
+function pick(){return`<div class="hero">${ball()}<h1>Qui es-tu ?</h1><p>Touche ton prénom. Pas celui du voisin, on te voit.</p></div><div class="names">${G.names.map((n,i)=>`<button id="p${i}" data-a="me:${i}">${esc(n)}</button>`).join("")}</div>${demo?"":`<h2>Écran du salon</h2><p>Une tablette posée au milieu sert de buzzer, d'alarme et de chrono pour tout le monde.</p><button class="t w" data-a="tab1">Cet appareil est l'écran du salon</button>`}${demo||PRENOMS.length?"":share()}`}
+const share=()=>`<h2>Inviter les autres</h2><p>Envoie ce message dans le groupe. Gardez tous le même navigateur du début à la fin.</p><textarea id="msg" readonly>${esc(msg())}</textarea><button class="t w" data-a="copy">Copier le message</button>`;
+const lien=()=>location.href.split("#")[0]+"#"+enc(real.r);
+const msg=()=>"Opération Minuit : ouvre ce lien et touche ton prénom.\n"+lien();
 const nm=i=>esc(G.names[i]),rm=i=>esc(G.rooms[i]??"?"),mort=()=>Z.dead[cur().s.me];
 
 function plan(){const S=cur().s,n=G.rooms.length,W=[4,2,3,3,2,4];
@@ -309,16 +317,42 @@ function regles(){return`<h1>Règles</h1>${RULES}${demo?"":`<h2>Être prévenu, 
 function final(){const S=cur().s,s=score();let h=`<h1>Scores</h1><h2>Ton score : ${s}</h2>`;
  if(T()<FINAL)return h+`<p>Le classement ouvre à <b>${hh(FINAL)}</b>. Valide tes missions réussies avant.</p>`;
  h+=`<button class="p w" data-a="score">${S.me in Z.scores?"Renvoyer mon score":"Envoyer mon score"}</button>`;
- const r=Object.entries(Z.scores).map(([i,v])=>({n:nm(i),v})).sort((a,b)=>b.v-a.v),left=G.names.filter((_,i)=>!(i in Z.scores)).map(esc);if(!r.length)return h;
+ return h+classement()}
+function classement(){let h="";const r=Object.entries(Z.scores).map(([i,v])=>({n:nm(i),v})).sort((a,b)=>b.v-a.v),left=G.names.filter((_,i)=>!(i in Z.scores)).map(esc);if(!r.length)return h;
  const mx=Math.max(r[0].v,1),win=r.filter(x=>x.v==r[0].v),low=r.filter(x=>x.v==r[r.length-1].v),co=["#4fe0d0","#ff7a9f","#ffc2a1"];
  h+=`<h2>${left.length?"Classement provisoire":win.map(x=>x.n).join(" et ")+" : agent de l'année !"}</h2>${r.map((x,i)=>`<p><span class="bar" style="background:${co[i]||"#c98ba3"};width:${Math.max(0,x.v/mx*100)}%">${x.n} · ${x.v}</span></p>`).join("")}`;
  return h+(left.length?`<p>On attend : ${left.join(", ")}.</p>`:low.length<r.length?`<p><b>Gage :</b> ${low.length>1?low.map(x=>x.n).join(", ")+" se départagent à pierre-feuille-ciseaux. Qui perd":low[0].n} ${G.gage}.</p>`:"")}
 
+/* ===== Écran du salon : rien de secret ne s'y affiche ===== */
+function salon(){const V=G.names.map((_,i)=>i).filter(i=>!Z.pub[i]),m=Z.meet;
+ const son=ac&&ac.state=="running"?"":`<button class="t w" data-a="son">Touche ici pour activer le son</button>`;
+ if(m)return son+`<div class="duo"><div class="file"><h1>Réunion !</h1><p class="txt">${m.v!==null?`${nm(m.by)} a trouvé le corps de ${nm(m.v)}. Lieu : ${rm(m.r)}.`:`${nm(m.by)} convoque une réunion d'urgence.`}</p>${m.news.map(i=>`<p><b>${nm(i)}</b> : mort depuis ${duree(m.t-Z.at[i])}, vers <b>${heure(Z.at[i])}</b></p>`).join("")}</div>
+  <div style="text-align:center"><div class="big geant" id="vt"></div><p>${Object.keys(m.votes).length} vote${Object.keys(m.votes).length>1?"s":""} sur ${V.length}</p><p>On attend : <b>${V.filter(i=>!(i in m.votes)).map(nm).join(", ")}</b></p><button class="p w" id="clore" data-a="clore" hidden>Temps écoulé : clore le vote</button></div></div>`;
+ if(view=="buzz")return`<h1>Qui convoque la réunion ?</h1><p>Une seule fois par partie et par personne.</p><div class="names">${V.filter(i=>!Z.em[i]).map(i=>`<button class="p" data-a="bz:${i}">${nm(i)}</button>`).join("")}</div><button class="w" data-a="v:">Annuler</button>`;
+ const tete=`<div class="hero">${ball()}<h1>Opération Minuit</h1><div class="big geant" id="cd"></div><small>avant minuit · <span id="net"></span></small></div>`;let d;
+ if(!Z.g)d=`<h2>Rejoindre la partie</h2><p>Scanne avec l'appareil photo, puis touche ton prénom.</p><div id="qr"></div><button class="p w" data-a="new">Tout le monde est prêt : lancer</button>`;
+ else if(T()>=FINAL)d=`<h2>Scores</h2>`+(classement()||"<p>Chacun envoie son score depuis l'onglet Scores de son téléphone.</p>");
+ else if(Z.win)d=`<div class="file"><div class="big" style="color:inherit">${CAMP[Z.win]} !</div>${G.names.map((_,i)=>`<div class="li"><span>${nm(i)}${Z.dead[i]?" (mort)":""}</span><b>${ROLES[Z.role[i]][0]}</b></div>`).join("")}<button class="p w" data-a="new">Relancer avec de nouveaux rôles</button></div>`;
+ else d=`<button class="buzz" data-a="v:buzz">Buzzer<small>Réunion d'urgence</small></button>${Z.last?`<p style="text-align:center"><b>Dernier vote :</b> ${Z.last.out===null?"personne n'est sorti.":nm(Z.last.out)+" est sorti ("+ROLES[Z.role[Z.last.out]][0]+")."}</p>`:""}<p style="text-align:center"><b>En vie, a priori :</b> ${V.map(nm).join(", ")}</p>`;
+ return son+`<div class="duo">${tete}<div>${d}</div></div><p style="text-align:center;margin-top:40px"><button data-a="tab0">Quitter l'écran du salon</button></p>`}
+let lib;
+function qr(){const q=$("qr");if(!q)return;const put=()=>{try{const c=qrcode(0,"L");c.addData(lien());c.make();q.innerHTML=c.createSvgTag({cellSize:4,margin:12,scalable:true})}catch(e){q.textContent="QR code indisponible : envoie le lien depuis un téléphone (onglet Règles)."}};
+ if(self.qrcode)return put();if(!lib){lib=document.createElement("script");lib.src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js";document.head.append(lib)}lib.addEventListener("load",()=>$("qr")&&qr());lib.addEventListener("error",put)}
+function dire(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="fr-FR";speechSynthesis.speak(u)}catch(e){}}
+function alarme(){for(let i=0;i<4;i++)setTimeout(signal,i*700)}
+function annonce(a,b){const n=i=>G.names[i];
+ if(b.g!=a.g){signal();dire("Nouvelle partie. Regardez votre rôle, en secret.")}
+ else if(b.win&&!a.win){alarme();setTimeout(()=>dire(CAMP[b.win]+" !"),2900)}
+ else if(b.meet&&!a.meet){view="";alarme();setTimeout(()=>dire(b.meet.v!==null?`Réunion ! ${n(b.meet.by)} a trouvé le corps de ${n(b.meet.v)}. Lieu : ${G.rooms[b.meet.r]}. Mort vers ${heure(b.at[b.meet.v]).replace("h"," heures ")}.`:`Réunion d'urgence, convoquée par ${n(b.meet.by)} !`),2900)}
+ else if(a.meet&&!b.meet){signal();dire(b.last?.out==null?"Personne ne sort.":`${n(b.last.out)} est sorti. Son rôle : ${ROLES[b.role[b.last.out]][0]}.`)}}
+let verrou;async function veille(){if(real.tab&&!document.hidden)try{verrou=await navigator.wakeLock.request("screen")}catch(e){}}
+
 const VUES={carte,mission,role,regles,final};
 function main(){const S=cur().s,play=G&&S.me!==null&&S.me<G.n;Z=G?fold(cur().ev):null;
- $("app").innerHTML=!G?setup():!play?pick():Z.meet?reunion():card?couic():VUES[tab]();
- $("nav").innerHTML=play&&!card&&!Z.meet?`<nav><div>${[["carte","Carte"],["role","Rôle"],["mission","Mission"],["regles","Règles"],["final","Scores"]].map(([k,l])=>`<button id="t-${k}" data-a="tab:${k}" ${tab==k?'aria-current="page"':""}>${l}</button>`).join("")}</div></nav>`:"";
- sig=sigOf();net();tick()}
+ const tb=!demo&&real.tab&&G;document.body.classList.toggle("salon",!!tb);
+ $("app").innerHTML=attente&&!demo?`<h1>Changer de partie ?</h1><p>Ce lien ouvre une autre partie. Celle enregistrée sur cet appareil sera remplacée.</p><button class="p w" data-a="oui">Rejoindre la nouvelle</button><button class="w" data-a="non">Garder l'ancienne</button>`:tb?salon():!G?setup():!play?pick():Z.meet?reunion():card?couic():VUES[tab]();
+ $("nav").innerHTML=play&&!attente&&!tb&&!card&&!Z.meet?`<nav><div>${[["carte","Carte"],["role","Rôle"],["mission","Mission"],["regles","Règles"],["final","Scores"]].map(([k,l])=>`<button id="t-${k}" data-a="tab:${k}" ${tab==k?'aria-current="page"':""}>${l}</button>`).join("")}</div></nav>`:"";
+ sig=sigOf();if(tb)qr();net();tick()}
 function render(){const f=document.activeElement?.id,C=cur();G=C.r?build(C.r):null;
  $("demo").innerHTML=demo?`<div class="demo"><div><label for="hr"><b>Démo</b>, joueurs inventés. Il est <b id="hrt">${hh(demoT)}</b></label><input id="hr" type="range" min="1065" max="1435" step="5" value="${demoT}"><button data-a="undemo">Quitter la démo</button></div></div>`:"";
  main();if(f)$(f)?.focus({preventScroll:true});link()}
@@ -334,6 +368,8 @@ function tick(){const l=Math.max(0,Math.ceil((MINUIT-T())*60)),h=Math.floor(l/36
  if($("cd"))$("cd").textContent=l?h+":"+mmss(l%3600).padStart(5,"0"):"Minuit !";
  document.querySelectorAll("[data-t]").forEach(x=>x.textContent=duree(now()-x.dataset.t));
  if($("vt")){const v=Math.max(0,Math.ceil(Z.meet.t+DUREE_VOTE-now()));$("vt").textContent=mmss(v);$("clore").hidden=v>0||!!mort()}
+ const S=cur().s,rp=!demo&&G&&S.me!==null&&!real.tab&&!attente&&!card&&Z.g&&!Z.win&&!Z.meet&&!mort()&&S.room!==null&&now()-(S.vu||0)>600,rh=rp?`<b>Toujours ici : ${rm(S.room)} ?</b><div class="row"><button data-a="ici">Oui</button><button data-a="bouge">J'ai bougé</button></div>`:"";
+ if($("rap").dataset.k!==(rp?String(S.room):"")){$("rap").dataset.k=rp?String(S.room):"";$("rap").innerHTML=rh;if(rp)try{navigator.vibrate?.(80)}catch(e){}}
  if($("rc"))$("rc").textContent=mmss(Math.max(0,Math.ceil(Z.ready[cur().s.me]-now())));
  if(open&&Date.now()>openT){open=false;main();return}
  if(sig&&sig!==sigOf()&&!document.activeElement?.matches("input,textarea")){const n=+sig.split(",")[0];if(n<nslots())open=false;main();if(cur().s.me!==null&&n<nslots()){toast("Nouvelle mission dans ton dossier !");signal()}}}
@@ -348,8 +384,15 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b
  else if(a=="del"){if(real.draft[x].length>(x=="n"?6:3))real.draft[x].pop();else toast(x=="n"?"Il faut au moins 6 joueurs.":"Il faut au moins 3 pièces.")}
  else if(a=="create"){const c=k=>real.draft[k].map(d=>d.trim()).filter(Boolean),n=c("n"),p=c("p"),dup=L=>new Set(L.map(d=>d.toLowerCase())).size<L.length;
   if(n.length<6)return toast("Il faut au moins 6 prénoms.");if(p.length<3)return toast("Il faut au moins 3 pièces.");if(dup(n))return toast("Deux prénoms sont identiques : ajoute une initiale.");if(dup(p))return toast("Deux pièces ont le même nom.");
-  real.r={n:n.map(d=>[d]),p,k:Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>(v%36).toString(36)).join("")};real.s=blank();real.ev=[];view="";topp=true}
- else if(a=="join"){const R=dec($("code").value);if(!R)return toast("Code introuvable. Colle le message entier.");real.r=R;real.s=blank();real.ev=[];view="";topp=true}
+  real.tab=false;real.r={n:n.map(d=>[d]),p,k:Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>(v%36).toString(36)).join("")};real.s=blank();real.ev=[];view="";topp=true}
+ else if(a=="join"){const R=dec($("code").value);if(!R)return toast("Invitation introuvable. Colle le message entier.");rejoint(R);view="";topp=true}
+ else if(a=="oui"){rejoint(attente);topp=true}else if(a=="non"){attente=null;topp=true}
+ else if(a=="tab1"){real.tab=true;real.s.me=null;view="";veille();topp=true}
+ else if(a=="tab0"){real.tab=false;view="";topp=true}
+ else if(a=="son"){dire("Le son est activé.")}
+ else if(a=="bz"){view="";send("urgence",{p:+x},"Réunion d'urgence ! Rassemblement.");setTimeout(()=>{if(!Z.meet&&!out.length)toast("Pas de réunion possible pour cette personne.")},1500)}
+ else if(a=="ici"){S.vu=now()}
+ else if(a=="bouge"){tab="carte";S.vu=now();view="";save();render();document.querySelector(".plan")?.scrollIntoView({block:"center"});return}
  else if(a=="copy"){const ok=()=>toast("Message copié."),no=()=>{$("msg").focus();$("msg").select();toast("Copie bloquée : le texte est sélectionné, copie-le à la main.")};try{navigator.clipboard.writeText(msg()).then(ok,no)}catch(e){no()}return}
  else if(a=="demo"){demo={r:{n:["Inès","Hugo","Malo","Zoé","Karim","Théo","Lucie","Sacha","Bastien","Yanis","Paul"].map(n=>[n]),p:PIECES,k:"demo"},s:blank(),ev:[]};Z=null;ouvreDemo();demo.s.me=build(demo.r).roles(1).role.indexOf("tueur");demo.s.room=0;demo.s.log=[[0,0]];tab="carte";open=false;card=false;view="";topp=true}
  else if(a=="undemo"){demo=null;Z=null;tab="carte";open=false;card=false;view="";topp=true}
@@ -357,7 +400,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b
   if(v===undefined)return;const r=S.room===1?0:1;demo.ev.push({e:"kill",g:Z.g,m:Z.m,p:k,v,r,id:demo.ev.length,t:now()-150-Math.random()*400|0});news();toast(Z.win?CAMP[Z.win]+" !":"Quelqu'un vient de mourir. Va voir : "+G.rooms[r]+".");return}
  else if(a=="me"){S.me=+x;tab="carte";topp=true}
  else if(a=="tab"){tab=x;open=false;view="";topp=true}
- else if(a=="room"){if(S.room!==+x)S.log=[...S.log,[now(),+x]].slice(-200);S.room=+x;save();render();if(!mort()&&Z.g&&Z.bodies.some(b=>b.r===+x&&b.v!=S.me))scrollTo(0,0);return}
+ else if(a=="room"){if(S.room!==+x)S.log=[...S.log,[now(),+x]].slice(-200);S.room=+x;S.vu=now();save();render();if(!mort()&&Z.g&&Z.bodies.some(b=>b.r===+x&&b.v!=S.me))scrollTo(0,0);return}
  else if(a=="new"){view="";tab="role";open=false;if(demo){const R=G;ouvreDemo();const o=["tueur","detective","medecin","vengeur","bouffon","garde","maire","jumeau","innocent"];S.me=R.roles(Z.g+1).role.indexOf(o[Z.g%9]);render();topp=true}else{send("new",{g:Z.g+1},"Nouvelle partie : ouvre le jeu et découvre ton rôle.");return}}
  else if(a=="kill"){const k=Z.role[S.me]=="tueur";if(S.room===null)return;open=false;if(k)card=true;send("kill",{v:+x,r:S.room});topp=true}
  else if(a=="soin")send("soin",{v:+x});
@@ -373,13 +416,14 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b
  else if(a=="jok")S.j=+x;
  else if(a=="st")S[x]=Math.max(0,S[x]+ +y);
  else if(a=="reset"){real.s=blank();view="";topp=true}
- else if(a=="quit"){real.r=null;real.s=blank();real.ev=[];view="";topp=true}
+ else if(a=="quit"){real.r=null;real.tab=false;real.s=blank();real.ev=[];view="";topp=true}
  save();render();if(topp)scrollTo(0,0)});
 document.addEventListener("input",e=>{const d=e.target.dataset;
  if(d.k){real.draft[d.k][d.n]=e.target.value;save()}
  else if(e.target.id=="hr"){demoT=+e.target.value;$("hrt").textContent=hh(demoT);open=false;card=false;main()}});
-document.addEventListener("visibilitychange",()=>{if(document.hidden){if(open){open=false;main()}}else{es?.close();link();flush()}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){if(open){open=false;main()}}else{es?.close();link();flush();veille()}});
+addEventListener("hashchange",()=>{invite();render()});
 addEventListener("online",()=>{es?.close();link();flush()});
-render();setInterval(tick,1000);
+invite();render();veille();setInterval(tick,1000);
 }
 </script></body></html>
