@@ -43,14 +43,14 @@ nav button{padding:8px 2px;font-size:14px;background:none}nav button[aria-curren
 #toast:empty{display:none}
 ol{padding-left:22px}li{margin:7px 0}
 .plan{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;background:var(--pale);padding:7px;border-radius:10px}
-.plan button{min-height:92px;border-radius:3px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;text-align:left;padding:10px;overflow-wrap:anywhere;line-height:1.2}
+.plan button{min-height:72px;border-radius:3px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;text-align:left;padding:10px;overflow-wrap:anywhere;line-height:1.2}
 .plan b{font-size:14px}.plan .corps[aria-pressed=true]{background:var(--pink)}
 #rap{position:fixed;left:16px;right:16px;bottom:84px;max-width:608px;margin:auto;background:var(--pale);color:var(--ink);border-radius:16px;padding:14px;z-index:3}#rap:empty{display:none}#rap .row{margin-top:8px}#rap button{background:var(--pink);color:var(--ink)}
 .salon main{max-width:1180px;padding:28px}.duo{min-height:82vh;display:grid;gap:28px;align-items:center}.salon .geant{font-size:clamp(56px,11vw,120px)}.salon .file .txt{font-size:26px}
 @media(min-width:760px){.duo{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .buzz{display:block;width:min(100%,400px);aspect-ratio:1;border-radius:50%;margin:0 auto 24px;background:var(--pink);color:var(--ink);font:400 clamp(44px,7vw,68px)/1.1 "Titan One",Rubik,sans-serif;border:14px solid #ff8fb4;box-shadow:0 18px 0 #a01549}.buzz:active{transform:translateY(12px);box-shadow:0 6px 0 #a01549}.buzz small{display:block;font:800 18px Rubik,sans-serif;margin-top:8px}
 #qr svg{display:block;width:min(100%,340px);height:auto;background:#fff;border-radius:12px;margin:0 auto}
-#toast{pointer-events:none}
+main h3{font-size:16px;margin:16px 0 6px}#toast{pointer-events:none}
 [hidden]{display:none!important}
 </style></head><body>
 <div id="demo"></div><main id="app"></main><div id="nav"></div><div id="rap"></div><div id="toast" role="status"></div>
@@ -60,7 +60,10 @@ ol{padding-left:22px}li{margin:7px 0}
    PRENOMS : [["Léa"],["Tom"],...]. Rempli : chacun n'a plus qu'à toucher son prénom.
    PIECES : les pièces du logement, dans l'ordre du plan. */
 const PRENOMS=[];
-const PIECES=["Salon","Cuisine","Entrée","Chambre 1","Chambre 2","Salle de bain","Terrasse"];
+const ZONES=[["Rez-de-chaussée",["Cuisine-séjour","Salon","Espace jeux","Buanderie"]],
+ ["Étage",["Ch. commode","Ch. feuilles","Ch. blanche","Ch. poutres","Ch. papier peint","Salle de bain","Salle de douche"]],
+ ["Dehors",["Terrasse","Jardin"]]];
+const PIECES=ZONES.flatMap(z=>z[1]);
 const JOUR=new Date(2026,11,31);
 const DEBUT=1080, FIN=1405, NB=8; // missions : 8 par personne entre 18h et 23h25, à des heures surprises
 const FINAL=1410, MINUIT=1440, FINTS=+JOUR/1000+FINAL*60;
@@ -135,6 +138,7 @@ const blank=()=>({me:null,room:null,m:{},j:null,c:0,f:0,inv:{},log:[]});
 let real={r:null,s:blank(),draft:null,ev:[],tab:false},attente=null;
 try{real=Object.assign(real,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){}
 real.s=Object.assign(blank(),real.s);
+if(real.draft?.p&&real.draft.p.join()===["Salon","Cuisine","Entrée","Chambre 1","Chambre 2","Salle de bain","Terrasse"].join())real.draft.p=[...PIECES]; // brouillon commencé avec l'ancien plan
 if(PRENOMS.length)real.r={n:PRENOMS,p:PIECES,k:"reveillon2027"};
 let demo=null,demoT=1215,tab="carte",open=false,card=false,view="",openT=0,G=null,Z=null,sig="",online=false;
 const cur=()=>demo||real;
@@ -261,6 +265,7 @@ function ball(){let g="";const R=92;
 const RULES=`<h2>Tuer, trouver, voter</h2><p><b>Avant de jouer :</b> un appareil reste ouvert au salon, sur « Écran du salon ». Tous les téléphones se mettent sur le même Wi-Fi que lui.</p><ol><li>Quelqu'un touche « Lancer la partie » : chaque téléphone reçoit un <b>rôle secret</b>. À onze, il y a deux Tueurs.</li>
 <li><b>Quand tu changes de pièce, touche-la sur la carte.</b> C'est ta position, et personne d'autre ne la voit. Le jeu te la redemande toutes les dix minutes.</li>
 <li>Un Tueur ne peut tuer que s'il est <b>seul dans une pièce avec sa victime</b>. Premier meurtre possible après 10 minutes, puis un toutes les 15 minutes par Tueur.</li>
+<li>Les WC sont une <b>zone neutre</b> : ils ne sont pas sur la carte et on n'y tue personne.</li>
 <li>Tu es mort ? <b>Reste sur place en silence</b> jusqu'à ce qu'on te trouve, dix minutes au maximum. Ne dis jamais qui t'a eu.</li>
 <li>Le corps apparaît sur la carte <b>de ceux qui sont dans la même pièce</b>. Un chrono indique depuis quand la personne est morte. Touche « Signaler le corps » : tous les téléphones passent en réunion et affichent l'heure du décès, pour retrouver qui était avec elle.</li>
 <li>On débat, puis on vote sur le téléphone, trois minutes. Le plus désigné sort. Égalité ou vote blanc : personne ne sort.</li>
@@ -288,8 +293,8 @@ const lien=()=>location.href.split("#")[0]+"#"+enc(real.r);
 const msg=()=>"Opération Minuit : ouvre ce lien et touche ton prénom.\n"+lien();
 const nm=i=>esc(G.names[i]),rm=i=>esc(G.rooms[i]??"?"),mort=()=>Z.dead[cur().s.me];
 
-function plan(){const S=cur().s,n=G.rooms.length,W=[4,2,3,3,2,4];
- return`<div class="plan">${G.rooms.map((x,i)=>{const b=S.room===i?Z.bodies.filter(b=>b.r===i&&b.v!=S.me):[];return`<button id="r${i}" data-a="room:${i}" aria-pressed="${S.room===i}" class="${b.length?"corps":""}" style="grid-column:span ${i==n-1&&n%2?6:W[i%6]}"><span>${esc(x)}</span>${b.map(b=>`<svg viewBox="0 0 40 40" width="38" aria-hidden="true"><path d="M6 38V18a14 14 0 0 1 28 0v20Z" fill="#2b0417"/><path d="M20 12v16M14 18h12" stroke="#ffe3ec" stroke-width="4"/></svg><b>${nm(b.v)}</b>`).join("")}${S.room===i&&!b.length?"<b>Tu es ici</b>":""}</button>`}).join("")}</div>`}
+function plan(){const S=cur().s,W=[4,2,3,3,2,4],Zs=G.rooms.join()===PIECES.join()?ZONES:[["",G.rooms]];let k=0;
+ return Zs.map(([t,L])=>`${t?`<h3>${t}</h3>`:""}<div class="plan">${L.map((x,q)=>{const i=k++,b=S.room===i?Z.bodies.filter(b=>b.r===i&&b.v!=S.me):[];return`<button id="r${i}" data-a="room:${i}" aria-pressed="${S.room===i}" class="${b.length?"corps":""}" style="grid-column:span ${q==L.length-1&&L.length%2?6:W[q%6]}"><span>${esc(x)}</span>${b.map(b=>`<svg viewBox="0 0 40 40" width="38" aria-hidden="true"><path d="M6 38V18a14 14 0 0 1 28 0v20Z" fill="#2b0417"/><path d="M20 12v16M14 18h12" stroke="#ffe3ec" stroke-width="4"/></svg><b>${nm(b.v)}</b>`).join("")}${S.room===i&&!b.length?"<b>Tu es ici</b>":""}</button>`}).join("")}</div>`).join("")}
 function carte(){const S=cur().s,b=Z.bodies.filter(b=>b.r===S.room&&b.v!=S.me),d=mort();
  let h=`<div class="hero s">${ball()}<div><b>${esc(G.names[S.me])}${Z.g&&d?" · Fantôme":""}</b><div class="big" id="cd"></div><small>avant minuit · ${score()} pt<br><span id="net"></span></small></div></div>`;
  if(!Z.g)h+=`<div class="file"><p class="txt">L'écran du salon doit être allumé. Attendez que tout le monde ait choisi son prénom, puis une seule personne lance.</p><button class="p w" data-a="new">Lancer la partie</button></div>`;
@@ -417,7 +422,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b
  else if(a=="son"){dire("Le son est activé.")}
  else if(a=="bz"){view="";send("urgence",{p:+x});setTimeout(()=>{if(!Z.meet)toast("Pas de réunion possible pour cette personne.")},1500)}
  else if(a=="ici"){S.vu=now()}
- else if(a=="bouge"){tab="carte";S.vu=now();view="";save();render();document.querySelector(".plan")?.scrollIntoView({block:"center"});return}
+ else if(a=="bouge"){tab="carte";S.vu=now();view="";save();render();document.querySelector(".plan")?.scrollIntoView({block:"start"});scrollBy(0,-60);return}
  else if(a=="copy"){const ok=()=>toast("Message copié."),no=()=>{$("msg").focus();$("msg").select();toast("Copie bloquée : le texte est sélectionné, copie-le à la main.")};try{navigator.clipboard.writeText(msg()).then(ok,no)}catch(e){no()}return}
  else if(a=="demo"){demo={r:{n:["Inès","Hugo","Malo","Zoé","Karim","Théo","Lucie","Sacha","Bastien","Yanis","Paul"].map(n=>[n]),p:PIECES,k:"demo"},s:blank(),ev:[]};Z=null;ouvreDemo();demo.s.me=build(demo.r).roles(1).role.indexOf("tueur");demo.s.room=0;demo.s.log=[[0,0]];tab="carte";open=false;card=false;view="";topp=true}
  else if(a=="undemo"){demo=null;Z=null;tab="carte";open=false;card=false;view="";topp=true}
