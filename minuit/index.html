@@ -125,9 +125,10 @@ const $=i=>document.getElementById(i), KEY="operation-minuit-2";
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const hh=m=>Math.floor(m/60)%24+"h"+(m%60?String(m%60).padStart(2,"0"):"");
 const now=()=>Date.now()/1000;
-const blank=()=>({me:null,room:null,m:{},j:null,c:0,f:0,inv:{}});
+const blank=()=>({me:null,room:null,m:{},j:null,c:0,f:0,inv:{},log:[]});
 let real={r:null,s:blank(),draft:null,ev:[]};
 try{real=Object.assign(real,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){}
+real.s=Object.assign(blank(),real.s);
 if(PRENOMS.length)real.r={n:PRENOMS,p:PIECES,k:"reveillon2027"};
 let demo=null,demoT=1215,tab="carte",open=false,card=false,view="",openT=0,G=null,Z=null,sig="",online=false;
 const cur=()=>demo||real;
@@ -153,25 +154,25 @@ function build(R){const n=R.n.length,r=rng(JSON.stringify(R)),ids=R.n.map((_,i)=
 /* ===== Partie en direct =====
    Chaque action est un petit message {e,g,m,p,v,r} (numéros seulement, jamais de prénom).
    Tous les téléphones relisent la même liste, dans le même ordre, et arrivent au même état. */
-function fold(evs){const n=G.n,z={g:0,m:0,dead:{},pub:{},bodies:[],meet:null,em:{},win:null,last:null,soin:0,venge:0,bonus:Array(n).fill(0),scores:{},role:[],ready:[]};
+function fold(evs){const n=G.n,z={g:0,m:0,at:{},dead:{},pub:{},bodies:[],meet:null,em:{},win:null,last:null,soin:0,venge:0,bonus:Array(n).fill(0),scores:{},role:[],ready:[]};
  const ok=i=>Number.isInteger(i)&&i>=0&&i<n,alive=i=>!z.dead[i],att=x=>demo?0:x;
  const twin=i=>z.role.findIndex((x,j)=>x=="jumeau"&&j!=i);
- const die=(i,how,r)=>{z.dead[i]=how;if(how=="kill")z.bodies.push({v:i,r});if(z.role[i]=="jumeau"){const t=twin(i);if(t>=0&&alive(t))z.dead[t]="lien"}};
+ const die=(i,how,r,t)=>{z.dead[i]=how;z.at[i]=t;if(how=="kill")z.bodies.push({v:i,r,t});if(z.role[i]=="jumeau"){const j=twin(i);if(j>=0&&alive(j)){z.dead[j]="lien";z.at[j]=t}}};
  const end=w=>{z.win=w;z.meet=null;z.bodies=[];if(z.compte)for(let i=0;i<n;i++){const k=z.role[i]=="tueur";if(alive(i))z.bonus[i]++;if(z.role[i]!="bouffon"&&k==(w=="tueurs"))z.bonus[i]+=3;if(z.role[i]=="garde"&&alive(z.prot))z.bonus[i]+=2}};
  const check=()=>{let k=0,o=0;for(let i=0;i<n;i++)if(alive(i))z.role[i]=="tueur"?k++:o++;if(!k)end("village");else if(k>=o)end("tueurs")};
  const close=t=>{const c={};for(const p in z.meet.votes)if(alive(+p)){const x=z.meet.votes[p];c[x]=(c[x]||0)+(z.role[p]=="maire"?2:1)}
   const mx=Math.max(0,...Object.values(c)),top=Object.keys(c).filter(x=>c[x]==mx),out=mx&&top.length==1&&+top[0]>=0?+top[0]:null;
   z.last={out,c};z.meet=null;z.m++;z.ready=z.ready.map(x=>Math.max(x,t+att(ATT_REUNION)));
-  if(out!==null){die(out,"vote");if(z.role[out]=="bouffon"&&z.compte)z.bonus[out]+=5}for(const i in z.dead)z.pub[i]=1;check()};
+  if(out!==null){die(out,"vote",null,t);if(z.role[out]=="bouffon"&&z.compte)z.bonus[out]+=5}for(const i in z.dead)z.pub[i]=1;check()};
  for(const x of evs){const{e,g,m,p,v,r,t}=x;
-  if(e=="new"){if(Number.isInteger(g)&&g>z.g&&g<1000){const q=G.roles(g);Object.assign(z,{g,m:0,dead:{},pub:{},bodies:[],meet:null,em:{},win:null,last:null,soin:0,venge:0,role:q.role,prot:q.prot,compte:demo||t>=+JOUR/1000,ready:Array(n).fill(t+att(ATT_DEBUT))})}continue}
+  if(e=="new"){if(Number.isInteger(g)&&g>z.g&&g<1000){const q=G.roles(g);Object.assign(z,{g,m:0,at:{},dead:{},pub:{},bodies:[],meet:null,em:{},win:null,last:null,soin:0,venge:0,role:q.role,prot:q.prot,compte:demo||t>=+JOUR/1000,ready:Array(n).fill(t+att(ATT_DEBUT))})}continue}
   if(!ok(p))continue;
   if(e=="score"){if(Number.isInteger(v)&&Math.abs(v)<200)z.scores[p]=v;continue}
   if(!z.g||g!==z.g||m!==z.m||z.win||(!demo&&t>=FINTS))continue;
   if(e=="kill"&&!z.meet&&ok(v)&&v!=p&&alive(v)){
-   if(z.role[p]=="tueur"&&alive(p)&&t>=z.ready[p]-5&&z.role[v]!="tueur")z.ready[p]=t+att(ATT_MEURTRE);
+   if(z.role[p]=="tueur"&&alive(p)&&(demo||t>=z.ready[p]-5)&&z.role[v]!="tueur")z.ready[p]=t+att(ATT_MEURTRE);
    else if(z.role[p]=="vengeur"&&z.dead[p]=="kill"&&!z.venge)z.venge=1;else continue;
-   die(v,"kill",r);check()}
+   die(v,"kill",r,t);check()}
   else if(e=="soin"&&!z.meet&&z.role[p]=="medecin"&&alive(p)&&!z.soin&&z.bodies.some(b=>b.v===v)){z.soin=1;delete z.dead[v];z.bodies=z.bodies.filter(b=>b.v!==v);if(z.role[v]=="jumeau"&&z.dead[twin(v)]=="lien")delete z.dead[twin(v)]}
   else if((e=="corps"||e=="urgence")&&!z.meet&&alive(p)){const b=z.bodies.find(b=>b.v===v);if(e=="corps"?!b:z.em[p])continue;if(e=="urgence")z.em[p]=1;
    z.meet={by:p,v:e=="corps"?v:null,r:b&&b.r,t,votes:{},news:Object.keys(z.dead).map(Number).filter(i=>!z.pub[i])};z.last=null;for(const i in z.dead)z.pub[i]=1;z.bodies=[]}
@@ -231,7 +232,7 @@ const RULES=`<h2>Tuer, trouver, voter</h2><ol><li>Quelqu'un touche « Lancer la 
 <li><b>Quand tu changes de pièce, touche-la sur la carte.</b> C'est ta position, et personne d'autre ne la voit.</li>
 <li>Un Tueur ne peut tuer que s'il est <b>seul dans une pièce avec sa victime</b>. Premier meurtre possible après 10 minutes, puis un toutes les 15 minutes par Tueur.</li>
 <li>Tu es mort ? <b>Reste sur place en silence</b> jusqu'à ce qu'on te trouve, dix minutes au maximum. Ne dis jamais qui t'a eu.</li>
-<li>Le corps apparaît sur la carte <b>de ceux qui sont dans la même pièce</b>. Touche « Signaler le corps » : tous les téléphones passent en réunion.</li>
+<li>Le corps apparaît sur la carte <b>de ceux qui sont dans la même pièce</b>. Un chrono indique depuis quand la personne est morte. Touche « Signaler le corps » : tous les téléphones passent en réunion et affichent l'heure du décès, pour retrouver qui était avec elle.</li>
 <li>On débat, puis on vote sur le téléphone, trois minutes. Le plus désigné sort. Égalité ou vote blanc : personne ne sort.</li>
 <li>Chacun peut aussi convoquer <b>une réunion d'urgence</b> par partie.</li>
 <li>Les innocents gagnent quand tous les Tueurs sont sortis. Les Tueurs gagnent quand ils sont aussi nombreux que les autres, ou s'il en reste un à 23h30. Ensuite, on peut relancer une partie avec de nouveaux rôles.</li></ol>
@@ -262,7 +263,7 @@ function carte(){const S=cur().s,b=Z.bodies.filter(b=>b.r===S.room&&b.v!=S.me),d
  else if(Z.win)h+=`<div class="file"><div class="big" style="color:inherit">${CAMP[Z.win]} !</div>${G.names.map((_,i)=>`<div class="li"><span>${nm(i)}${Z.dead[i]?" (mort)":""}</span><b>${ROLES[Z.role[i]][0]}</b></div>`).join("")}${T()<FINAL?`<button class="p w" data-a="new">Relancer avec de nouveaux rôles</button>`:""}</div>`;
  else{
   if(d)h+=`<div class="file"><div class="big" style="color:inherit">${{kill:"Tu es mort",vote:"Le vote t'a sorti",lien:"Ton Inséparable est mort"}[d]}</div><p>${d=="kill"&&!Z.pub[S.me]?"Reste sur place en silence jusqu'à ce qu'on te trouve. Pas un mot sur ton assassin.":d=="lien"&&!Z.pub[S.me]?"Tu meurs avec lui. Garde le silence : ce sera annoncé à la prochaine réunion.":"Tu es un fantôme : tes missions continuent, mais plus de vote ni d'indice."}</p></div>`;
-  else if(b.length)h+=`<div class="file"><div class="big" style="color:inherit">Un corps, ici !</div>${b.map(b=>`<p class="txt">${nm(b.v)} est mort dans : ${rm(b.r)}.</p><button class="p w" data-a="corps:${b.v}">Signaler le corps</button>`).join("")}</div>`;
+  else if(b.length)h+=`<div class="file"><div class="big" style="color:inherit">Un corps, ici !</div>${b.map(b=>`<p class="txt">${nm(b.v)} est mort dans : ${rm(b.r)}.</p><p>Mort depuis</p><div class="big" data-t="${b.t}" style="color:inherit;margin-bottom:12px"></div><button class="p w" data-a="corps:${b.v}">Signaler le corps</button>`).join("")}</div>`;
   else if(Z.last)h+=`<div class="file"><b>Dernier vote</b><p class="txt">${Z.last.out===null?"Personne n'est sorti.":nm(Z.last.out)+" est sorti. Son rôle : "+ROLES[Z.role[Z.last.out]][0]+"."}</p>${Object.entries(Z.last.c).sort((a,b)=>b[1]-a[1]).map(([i,c])=>`<div class="li"><span>${+i<0?"Vote blanc":nm(i)}</span><b>${c} voix</b></div>`).join("")}</div>`}
  h+=`<h2>${S.room===null?"Où es-tu ?":"La carte"}</h2><p>Touche ta pièce à chaque fois que tu bouges.</p>${plan()}`;
  if(Z.g&&!Z.win){const v=G.names.map((_,i)=>i).filter(i=>!Z.pub[i]);
@@ -271,7 +272,7 @@ function carte(){const S=cur().s,b=Z.bodies.filter(b=>b.r===S.room&&b.v!=S.me),d
  if(demo&&Z.g&&!Z.win)h+=`<h2>Pour la démo</h2><div class="row"><button class="t" data-a="sim">Simuler un meurtre</button><button data-a="new">Changer de rôle</button></div>`;
  return h}
 function reunion(){const S=cur().s,m=Z.meet,mv=m.votes[S.me],L=G.names.map((_,i)=>i).filter(i=>!Z.dead[i]),c=Object.keys(m.votes).length;
- return`<h1>Réunion !</h1><div class="file"><p class="txt">${m.v!==null?`${nm(m.by)} a trouvé le corps de ${nm(m.v)}. Lieu : ${rm(m.r)}.`:`${nm(m.by)} convoque une réunion d'urgence.`}</p>${m.news.filter(i=>i!==m.v).length?`<p>Autres morts depuis la dernière fois : <b>${m.news.filter(i=>i!==m.v).map(nm).join(", ")}</b></p>`:""}<div class="big" id="vt" style="color:inherit"></div><p>${c} vote${c>1?"s":""} sur ${L.length}</p></div>
+ return`<h1>Réunion !</h1><div class="file"><p class="txt">${m.v!==null?`${nm(m.by)} a trouvé le corps de ${nm(m.v)}. Lieu : ${rm(m.r)}.`:`${nm(m.by)} convoque une réunion d'urgence.`}</p>${m.v!==null?`<p>Mort depuis <b>${duree(m.t-Z.at[m.v])}</b> au moment du signalement, donc vers <b>${heure(Z.at[m.v])}</b>.${mort()?"":" Qui était avec "+nm(m.v)+" à ce moment-là ?"}</p>${etais(Z.at[m.v])&&S.me!==m.v?`<p>Toi, d'après ta carte, tu étais ici : <b>${etais(Z.at[m.v])}</b>. Personne d'autre ne voit cette ligne.</p>`:""}`:""}${m.news.filter(i=>i!==m.v).length?`<p>Autres morts depuis la dernière fois : <b>${m.news.filter(i=>i!==m.v).map(i=>nm(i)+" (vers "+heure(Z.at[i])+")").join(", ")}</b></p>`:""}<div class="big" id="vt" style="color:inherit"></div><p>${c} vote${c>1?"s":""} sur ${L.length}</p></div>
  ${mort()?`<p>Tu es mort : écoute, savoure, tais-toi.</p>`:`<h2>Qui sort ?</h2><p>Tu peux changer d'avis tant que tout le monde n'a pas voté.</p><div class="names">${L.map(i=>`<button id="v${i}" data-a="vote:${i}" aria-pressed="${mv===i}">${nm(i)}${i==S.me?" (toi)":""}</button>`).join("")}<button id="v-1" data-a="vote:-1" aria-pressed="${mv===-1}">Vote blanc</button></div>`}
  <button class="w" id="clore" data-a="clore" hidden>Temps écoulé : clore le vote</button>`}
 function pouvoir(k){const S=cur().s,me=S.me,d=mort(),A=G.names.map((_,i)=>i),oth=A.filter(i=>i!=me&&Z.role[i]==k);let h="";
@@ -324,9 +325,14 @@ function render(){const f=document.activeElement?.id,C=cur();G=C.r?build(C.r):nu
 const sigOf=()=>[nslots(),T()>=FINAL,Z&&cur().s.me!==null&&Z.ready[cur().s.me]>now()].join();
 let tt;
 function toast(t){$("toast").textContent=t;clearTimeout(tt);tt=setTimeout(()=>$("toast").textContent="",4500)}
+// « 4 min 12 s » ; heure du décès ; pièce où j'étais à cet instant (gardée sur ce téléphone seulement)
+const duree=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s/60)%60;return h?h+" h "+m+" min":m?m+" min "+s%60+" s":s+" s"};
+const heure=t=>{const d=new Date(t*1000);return d.getHours()+"h"+String(d.getMinutes()).padStart(2,"0")};
+const etais=t=>{const x=cur().s.log.filter(x=>x[0]<=t).pop();return x?rm(x[1]):null};
 const mmss=l=>Math.floor(l/60)+":"+String(l%60).padStart(2,"0");
 function tick(){const l=Math.max(0,Math.ceil((MINUIT-T())*60)),h=Math.floor(l/3600);
  if($("cd"))$("cd").textContent=l?h+":"+mmss(l%3600).padStart(5,"0"):"Minuit !";
+ document.querySelectorAll("[data-t]").forEach(x=>x.textContent=duree(now()-x.dataset.t));
  if($("vt")){const v=Math.max(0,Math.ceil(Z.meet.t+DUREE_VOTE-now()));$("vt").textContent=mmss(v);$("clore").hidden=v>0||!!mort()}
  if($("rc"))$("rc").textContent=mmss(Math.max(0,Math.ceil(Z.ready[cur().s.me]-now())));
  if(open&&Date.now()>openT){open=false;main();return}
@@ -345,13 +351,13 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b
   real.r={n:n.map(d=>[d]),p,k:Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>(v%36).toString(36)).join("")};real.s=blank();real.ev=[];view="";topp=true}
  else if(a=="join"){const R=dec($("code").value);if(!R)return toast("Code introuvable. Colle le message entier.");real.r=R;real.s=blank();real.ev=[];view="";topp=true}
  else if(a=="copy"){const ok=()=>toast("Message copié."),no=()=>{$("msg").focus();$("msg").select();toast("Copie bloquée : le texte est sélectionné, copie-le à la main.")};try{navigator.clipboard.writeText(msg()).then(ok,no)}catch(e){no()}return}
- else if(a=="demo"){demo={r:{n:["Inès","Hugo","Malo","Zoé","Karim","Théo","Lucie","Sacha","Bastien","Yanis","Paul"].map(n=>[n]),p:PIECES,k:"demo"},s:blank(),ev:[]};Z=null;ouvreDemo();demo.s.me=build(demo.r).roles(1).role.indexOf("tueur");demo.s.room=0;tab="carte";open=false;card=false;view="";topp=true}
+ else if(a=="demo"){demo={r:{n:["Inès","Hugo","Malo","Zoé","Karim","Théo","Lucie","Sacha","Bastien","Yanis","Paul"].map(n=>[n]),p:PIECES,k:"demo"},s:blank(),ev:[]};Z=null;ouvreDemo();demo.s.me=build(demo.r).roles(1).role.indexOf("tueur");demo.s.room=0;demo.s.log=[[0,0]];tab="carte";open=false;card=false;view="";topp=true}
  else if(a=="undemo"){demo=null;Z=null;tab="carte";open=false;card=false;view="";topp=true}
  else if(a=="sim"){const A=G.names.map((_,i)=>i),k=A.find(i=>Z.role[i]=="tueur"&&!Z.dead[i]&&i!=S.me)??A.find(i=>Z.role[i]=="tueur"&&!Z.dead[i]),v=A.find(i=>!Z.dead[i]&&i!=S.me&&Z.role[i]!="tueur"&&Z.role[i]!="jumeau")??A.find(i=>!Z.dead[i]&&i!=S.me&&Z.role[i]!="tueur");
-  if(v===undefined)return;const r=S.room===1?0:1;demo.ev.push({e:"kill",g:Z.g,m:Z.m,p:k,v,r,id:demo.ev.length,t:now()});news();toast(Z.win?CAMP[Z.win]+" !":"Quelqu'un vient de mourir. Va voir : "+G.rooms[r]+".");return}
+  if(v===undefined)return;const r=S.room===1?0:1;demo.ev.push({e:"kill",g:Z.g,m:Z.m,p:k,v,r,id:demo.ev.length,t:now()-150-Math.random()*400|0});news();toast(Z.win?CAMP[Z.win]+" !":"Quelqu'un vient de mourir. Va voir : "+G.rooms[r]+".");return}
  else if(a=="me"){S.me=+x;tab="carte";topp=true}
  else if(a=="tab"){tab=x;open=false;view="";topp=true}
- else if(a=="room"){S.room=+x;save();render();if(!mort()&&Z.g&&Z.bodies.some(b=>b.r===+x&&b.v!=S.me))scrollTo(0,0);return}
+ else if(a=="room"){if(S.room!==+x)S.log=[...S.log,[now(),+x]].slice(-200);S.room=+x;save();render();if(!mort()&&Z.g&&Z.bodies.some(b=>b.r===+x&&b.v!=S.me))scrollTo(0,0);return}
  else if(a=="new"){view="";tab="role";open=false;if(demo){const R=G;ouvreDemo();const o=["tueur","detective","medecin","vengeur","bouffon","garde","maire","jumeau","innocent"];S.me=R.roles(Z.g+1).role.indexOf(o[Z.g%9]);render();topp=true}else{send("new",{g:Z.g+1},"Nouvelle partie : ouvre le jeu et découvre ton rôle.");return}}
  else if(a=="kill"){const k=Z.role[S.me]=="tueur";if(S.room===null)return;open=false;if(k)card=true;send("kill",{v:+x,r:S.room});topp=true}
  else if(a=="soin")send("soin",{v:+x});
