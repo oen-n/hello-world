@@ -115,6 +115,32 @@ const MISSIONS=[
 [2,"Fais porter un objet ridicule sur la tête à {c}."],
 [3,"Fais demander par {c} à quelqu'un d'autre : « t'as pas vu mon hamster ? »."]];
 const GAGES=["prépare le petit déjeuner du 1er janvier pour tout le monde","fait la vaisselle du réveillon en chantant","enregistre une vidéo de vœux solennelle pour le groupe","appelle le vainqueur « Votre Majesté » jusqu'au 1er janvier midi"];
+// Missions propres à la maison (utilisées si la carte est celle de ZONES)
+const MAISON=[
+[2,"Attire {c} dans la buanderie sous un prétexte complètement bidon."],
+[1,"Fais une visite guidée du salon à {c}, façon agent immobilier."],
+[2,"Fais monter {c} par un escalier et redescendre par l'autre."],
+[3,"Convaincs {c} que la maison est hantée, et cite un bruit entendu à l'étage comme preuve."],
+[1,"Défie {c} à un jeu dans l'espace jeux. Gagner n'est pas obligatoire, frimer si."],
+[2,"Fais sortir {c} sur la terrasse pour regarder les étoiles, même s'il n'y en a pas."],
+[2,"Invente une légende du village et raconte-la à {c} jusqu'à obtenir une vraie question."],
+[1,"Fais toucher un mur en pierre à {c} en expliquant qu'il porte bonheur pour 2027."],
+[2,"Fais compter les marches d'un escalier à {c}, à voix haute."],
+[3,"Fais chanter {c} dans la salle de douche, pour tester l'acoustique."],
+[1,"Demande à {c} quelle chambre est la plus belle, puis défends une autre comme si ta vie en dépendait."],
+[2,"Fais asseoir {c} en bout de table dans la cuisine-séjour et sers-lui quelque chose comme un grand serveur."],
+[2,"Fais défiler {c} dans le couloir de l'étage comme sur un podium."],
+[1,"Accuse {c} d'avoir laissé une lumière allumée à l'étage, sans aucune preuve."],
+[3,"Joue à cache-cache avec {c} sans le dire : cache-toi à l'étage et fais-toi chercher."],
+[1,"Prends une photo de famille très sérieuse avec {c} devant un mur en pierre."],
+[2,"Fais décrire à {c}, sans y aller, la déco de la chambre au papier peint."],
+[2,"Échange la place de deux coussins du salon jusqu'à ce que {c} te demande ce que tu fais."],
+[1,"Trinque avec {c} dans la pièce la moins glamour de la maison : la buanderie."],
+[2,"Obtiens de {c} une note sur dix pour chaque chambre de l'étage."],
+[3,"Fais prononcer à {c} un discours de maire du village depuis les marches d'un escalier."],
+[1,"Fais croire à {c} que quelqu'un l'attend au jardin."],
+[2,"Lance avec {c} un débat : qui survivrait le plus longtemps enfermé dans l'espace jeux ?"],
+[2,"Fais faire à {c} un tour complet du rez-de-chaussée en marchant au ralenti."]];
 
 const ROLES={
 tueur:["Tueur","Élimine les autres sans te faire voir. Tu ne peux tuer que si tu es seul dans une pièce avec ta victime."],
@@ -150,7 +176,7 @@ function shuf(a,r){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(r()
 
 function build(R){const n=R.n.length,r=rng(JSON.stringify(R)),ids=R.n.map((_,i)=>i);
  const order=shuf(ids,r),pos=[];order.forEach((p,i)=>pos[p]=i);
- const sh=shuf(ids.slice(1),r),pool=shuf(MISSIONS,r),mp=shuf(ids,r);
+ const sh=shuf(ids.slice(1),r),pool=shuf(MISSIONS,r),mp=shuf(ids,r),chezNous=(R.p||PIECES).join()===PIECES.join(),mais=shuf(MAISON,r);
  const w=(FIN-DEBUT)/NB,times=ids.map(()=>Array.from({length:NB},(_,s)=>Math.floor(DEBUT+w*s+r()*(w-8))));
  return{n,names:R.n.map(x=>x[0]),rooms:R.p||PIECES,times,gage:GAGES[Math.floor(r()*GAGES.length)],
  // les rôles sont retirés au sort à chaque partie g, à l'identique sur tous les téléphones
@@ -158,7 +184,8 @@ function build(R){const n=R.n.length,r=rng(JSON.stringify(R)),ids=R.n.map((_,i)=
   if(n>7)L.push("tueur","maire");if(n>8)L.push("vengeur");if(n>9)L.push("jumeau","jumeau");if(n>14)L.push("tueur");while(L.length<n)L.push("innocent");
   const role=[];shuf(ids,q).forEach((p,i)=>role[p]=L[i]);
   return{role,prot:shuf(ids.filter(i=>role[i]!="tueur"&&role[i]!="garde"),q)[0]}},
- mission(p,s,jok){const m=pool[(mp[p]+s*11+(s>3?5:0)+(jok?17:0))%pool.length],c=order[(pos[p]+sh[s%sh.length])%n];
+ mission(p,s,jok){const d=s>>1,m=!chezNous?pool[(mp[p]+s*11+(s>3?5:0)+(jok?8:0))%44]:s%2?pool[(mp[p]+d*11+(jok?5:0))%44]:mais[(mp[p]+d*6+(jok?3:0))%24], // une mission sur deux liée à la maison, jamais deux fois la même
+  c=order[(pos[p]+sh[s%sh.length])%n];
   return{pts:m[0],c,txt:m[1].replace("{c}",R.n[c][0])}}}}
 
 /* ===== Partie en direct =====
