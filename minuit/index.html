@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <title>Opération Minuit</title>
-<meta name="claude:search" content="Jeu de soirée du Nouvel An sur téléphone, entre Among Us et Loup-Garou, joué pour de vrai dans une maison. Chacun a un rôle secret, indique sa pièce sur une carte, découvre les corps des joueurs éliminés, les signale et vote en réunion, avec des missions surprises en plus. Affiche bordeaux et rose avec une boule à facettes déguisée en espion.">
+<meta name="claude:search" content="Jeu de soirée du Nouvel An sur téléphone, façon battle royale, joué pour de vrai dans une maison. Tout le monde peut éliminer tout le monde, nouer des alliances et trahir jusqu'au dernier survivant. Chacun a un atout secret, indique sa pièce sur une carte, découvre les corps des joueurs éliminés, les signale et vote en réunion, avec des missions surprises en plus. Affiche bordeaux et rose avec une boule à facettes déguisée en espion.">
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&family=Titan+One&display=swap">
@@ -50,7 +50,7 @@ ol{padding-left:22px}li{margin:7px 0}
 @media(min-width:760px){.duo{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .buzz{display:block;width:min(100%,400px);aspect-ratio:1;border-radius:50%;margin:0 auto 24px;background:var(--pink);color:var(--ink);font:400 clamp(44px,7vw,68px)/1.1 "Titan One",Rubik,sans-serif;border:14px solid #ff8fb4;box-shadow:0 18px 0 #a01549}.buzz:active{transform:translateY(12px);box-shadow:0 6px 0 #a01549}.buzz small{display:block;font:800 18px Rubik,sans-serif;margin-top:8px}
 #qr svg{display:block;width:min(100%,340px);height:auto;background:#fff;border-radius:12px;margin:0 auto}
-main h3{font-size:16px;margin:16px 0 6px}#toast{pointer-events:none}
+.tir{margin-top:14vh;user-select:none;touch-action:manipulation}.feu{background:var(--turq);border-color:#b8fff6;box-shadow:0 18px 0 #1d8e82}main h3{font-size:16px;margin:16px 0 6px}#toast{pointer-events:none}
 [hidden]{display:none!important}
 </style></head><body>
 <div id="demo"></div><main id="app"></main><div id="nav"></div><div id="rap"></div><div id="toast" role="status"></div>
@@ -152,7 +152,13 @@ maire:["Maire","Ta voix compte double pendant les votes."],
 vengeur:["Vengeur","Si un Tueur t'élimine, tu peux emporter quelqu'un avec toi avant la prochaine réunion."],
 jumeau:["Inséparable","Si l'autre Inséparable meurt, tu meurs aussi. Protégez-vous."],
 innocent:["Innocent","Pas de pouvoir, mais une voix et deux yeux. Trouve les Tueurs."]};
+const ATOUTS=["bouclier","espion","medecin","rapide","vengeur"]; // mode « dernier survivant » : un par joueur
+Object.assign(ROLES,{bouclier:["Bouclier","La première attaque contre toi échoue. Après, tu es comme tout le monde."],
+espion:["Espion","Une fois entre chaque réunion, découvre combien de personnes un joueur a tuées."],
+rapide:["Gâchette rapide","Tu recharges deux fois plus vite que les autres."]});
+const ROLES_BR={medecin:"Une fois par partie, si tu trouves un corps avant qu'il soit signalé, tu peux ramener la personne à la vie. Elle te devra une fière chandelle.",vengeur:"Si on te tue, tu peux emporter quelqu'un avec toi avant la prochaine réunion."};
 const CAMP={village:"Les innocents gagnent",tueurs:"Les Tueurs gagnent"};
+const gagne=z=>z.win=="br"?G.names[z.champ]+" est le dernier survivant":CAMP[z.win];
 
 // Les téléphones ne peuvent se relier que depuis le site ; ailleurs, seule la démo est proposée.
 const RELIE=/(^|\.)github\.io$|^localhost$/.test(location.hostname);
@@ -160,13 +166,13 @@ const $=i=>document.getElementById(i), KEY="operation-minuit-2";
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const hh=m=>Math.floor(m/60)%24+"h"+(m%60?String(m%60).padStart(2,"0"):"");
 const now=()=>Date.now()/1000;
-const blank=()=>({me:null,room:null,m:{},j:null,c:0,f:0,inv:{},log:[]});
+const blank=()=>({me:null,room:null,m:{},j:null,c:0,f:0,inv:{},esp:{},log:[]});
 let real={r:null,s:blank(),draft:null,ev:[],tab:false},attente=null;
 try{real=Object.assign(real,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){}
 real.s=Object.assign(blank(),real.s);
 if(real.draft?.p&&real.draft.p.join()===["Salon","Cuisine","Entrée","Chambre 1","Chambre 2","Salle de bain","Terrasse"].join())real.draft.p=[...PIECES]; // brouillon commencé avec l'ancien plan
 if(PRENOMS.length)real.r={n:PRENOMS,p:PIECES,k:"reveillon2027"};
-let demo=null,demoT=1215,tab="carte",open=false,card=false,view="",openT=0,G=null,Z=null,sig="",online=false;
+let demo=null,demoT=1215,tab="carte",open=false,card=false,cible=null,duelVu=null,view="",openT=0,G=null,Z=null,sig="",online=false;
 const cur=()=>demo||real;
 const save=()=>{if(!demo)try{localStorage.setItem(KEY,JSON.stringify(real))}catch(e){}};
 const T=()=>demo?demoT:(Date.now()-JOUR)/6e4;
@@ -180,7 +186,9 @@ function build(R){const n=R.n.length,r=rng(JSON.stringify(R)),ids=R.n.map((_,i)=
  const w=(FIN-DEBUT)/NB,times=ids.map(()=>Array.from({length:NB},(_,s)=>Math.floor(DEBUT+w*s+r()*(w-8))));
  return{n,names:R.n.map(x=>x[0]),rooms:R.p||PIECES,times,gage:GAGES[Math.floor(r()*GAGES.length)],
  // les rôles sont retirés au sort à chaque partie g, à l'identique sur tous les téléphones
- roles(g){const q=rng(JSON.stringify(R)+"/"+g),L=["tueur","detective","medecin","bouffon","garde"];
+ roles(g,br){const q=rng(JSON.stringify(R)+"/"+g);
+  if(br){const role=[],a=shuf(ATOUTS,q);shuf(ids,q).forEach((p,i)=>role[p]=a[i%a.length]);return{role,prot:null}}
+  const L=["tueur","detective","medecin","bouffon","garde"];
   if(n>7)L.push("tueur","maire");if(n>8)L.push("vengeur");if(n>9)L.push("jumeau","jumeau");if(n>14)L.push("tueur");while(L.length<n)L.push("innocent");
   const role=[];shuf(ids,q).forEach((p,i)=>role[p]=L[i]);
   return{role,prot:shuf(ids.filter(i=>role[i]!="tueur"&&role[i]!="garde"),q)[0]}},
@@ -191,31 +199,46 @@ function build(R){const n=R.n.length,r=rng(JSON.stringify(R)),ids=R.n.map((_,i)=
 /* ===== Partie en direct =====
    Chaque action est un petit message {e,g,m,p,v,r} (numéros seulement, jamais de prénom).
    Tous les téléphones relisent la même liste, dans le même ordre, et arrivent au même état. */
-function fold(evs){const n=G.n,z={g:0,m:0,at:{},dead:{},pub:{},bodies:[],meet:null,em:{},win:null,last:null,soin:0,venge:0,bonus:Array(n).fill(0),scores:{},role:[],ready:[]};
+function fold(evs){const n=G.n,z={g:0,m:0,at:{},dead:{},pub:{},bodies:[],meet:null,em:{},win:null,last:null,soin:{},venge:{},bonus:Array(n).fill(0),scores:{},role:[],ready:[],kills:Array(n).fill(0),sh:{},of:{},lieu:{},duel:null,nd:0,finale:0};
  const ok=i=>Number.isInteger(i)&&i>=0&&i<n,alive=i=>!z.dead[i],att=x=>demo?0:x;
  const twin=i=>z.role.findIndex((x,j)=>x=="jumeau"&&j!=i);
- const die=(i,how,r,t)=>{z.dead[i]=how;z.at[i]=t;if(how=="kill")z.bodies.push({v:i,r,t});if(z.role[i]=="jumeau"){const j=twin(i);if(j>=0&&alive(j)){z.dead[j]="lien";z.at[j]=t}}};
+ const die=(i,how,r,t)=>{z.dead[i]=how;z.at[i]=t;z.lieu[i]=r;if(how=="kill")z.bodies.push({v:i,r,t});if(z.role[i]=="jumeau"){const j=twin(i);if(j>=0&&alive(j)){z.dead[j]="lien";z.at[j]=t}}};
  const end=w=>{z.win=w;z.meet=null;z.bodies=[];if(z.compte)for(let i=0;i<n;i++){const k=z.role[i]=="tueur";if(alive(i))z.bonus[i]++;if(z.role[i]!="bouffon"&&k==(w=="tueurs"))z.bonus[i]+=3;if(z.role[i]=="garde"&&alive(z.prot))z.bonus[i]+=2}};
- const check=()=>{let k=0,o=0;for(let i=0;i<n;i++)if(alive(i))z.role[i]=="tueur"?k++:o++;if(!k)end("village");else if(k>=o)end("tueurs")};
+ const vivants=()=>G.names.map((_,i)=>i).filter(alive),allies=i=>Object.keys(z.of).filter(k=>+k.split(">")[0]==i&&z.of[k.split(">").reverse().join(">")]).length;
+ const sacre=i=>{z.win="br";z.champ=i;z.meet=null;z.bodies=[];if(z.compte){for(let j=0;j<n;j++)z.bonus[j]+=z.kills[j]+(z.dead[j]=="duel"?2:0);z.bonus[i]+=6}};
+ const finale=()=>{z.finale=1;z.meet=null;z.bodies=[];for(const i in z.dead)z.pub[i]=1};
+ const check=()=>{if(z.br){const v=vivants();if(v.length==1)sacre(v[0]);else if(v.length==2)finale();return}
+  let k=0,o=0;for(let i=0;i<n;i++)if(alive(i))z.role[i]=="tueur"?k++:o++;if(!k)end("village");else if(k>=o)end("tueurs")};
  const close=t=>{const c={};for(const p in z.meet.votes)if(alive(+p)){const x=z.meet.votes[p];c[x]=(c[x]||0)+(z.role[p]=="maire"?2:1)}
   const mx=Math.max(0,...Object.values(c)),top=Object.keys(c).filter(x=>c[x]==mx),out=mx&&top.length==1&&+top[0]>=0?+top[0]:null;
   z.last={out,c};z.meet=null;z.m++;z.ready=z.ready.map(x=>Math.max(x,t+att(ATT_REUNION)));
   if(out!==null){die(out,"vote",null,t);if(z.role[out]=="bouffon"&&z.compte)z.bonus[out]+=5}for(const i in z.dead)z.pub[i]=1;check()};
  for(const x of evs){const{e,g,m,p,v,r,t}=x;
-  if(e=="new"){if(Number.isInteger(g)&&g>z.g&&g<1000){const q=G.roles(g);Object.assign(z,{g,m:0,at:{},dead:{},pub:{},bodies:[],meet:null,em:{},win:null,last:null,soin:0,venge:0,role:q.role,prot:q.prot,compte:demo||t>=+JOUR/1000,ready:Array(n).fill(t+att(ATT_DEBUT))})}continue}
+  if(e=="new"){if(Number.isInteger(g)&&g>z.g&&g<1000){const q=G.roles(g,x.mode=="br");Object.assign(z,{g,m:0,at:{},dead:{},pub:{},bodies:[],meet:null,em:{},win:null,last:null,soin:{},venge:{},kills:Array(n).fill(0),sh:{},of:{},lieu:{},duel:null,finale:0,champ:null,res:null,br:x.mode=="br",role:q.role,prot:q.prot,compte:demo||t>=+JOUR/1000,ready:Array(n).fill(t+att(ATT_DEBUT))})}continue}
+  const tard=demo?T()>=FINAL:t>=FINTS;
+  if(z.g&&g===z.g&&!z.win&&z.br&&tard&&!z.finale)finale();
+  if(e=="duel"){if(z.g&&g===z.g&&z.br&&!z.win&&z.finale&&(!z.duel||t>z.duel.t+20))z.duel={t,n:++z.nd,d:3+(t*7+z.nd*5)%6,tirs:{}};continue}
+  if(e=="clore"){if(g===z.g&&m===z.m&&!z.win&&!tard&&z.meet&&t>=z.meet.t+att(DUREE_VOTE)-5)close(t);continue}
   if(!ok(p))continue;
+  if(e=="tir"){if(g!==z.g||z.win||!z.duel||x.n!==z.duel.n||!alive(p)||p in z.duel.tirs||typeof v!="number")continue;z.duel.tirs[p]=v;
+   const V=vivants();if(V.every(i=>i in z.duel.tirs)){const B=V.filter(i=>z.duel.tirs[i]>=0),mn=Math.min(...B.map(i=>z.duel.tirs[i])),w=B.filter(i=>z.duel.tirs[i]==mn);z.res=z.duel.tirs;z.duel=null;
+    if(w.length==1){for(const i of V)if(i!=w[0]){z.dead[i]="duel";z.pub[i]=1;z.at[i]=t}sacre(w[0])}}continue}
   if(e=="score"){if(Number.isInteger(v)&&Math.abs(v)<200)z.scores[p]=v;continue}
-  if(!z.g||g!==z.g||m!==z.m||z.win||(!demo&&t>=FINTS))continue;
+  if(!z.g||g!==z.g||m!==z.m||z.win||tard||z.finale)continue;
   if(e=="kill"&&!z.meet&&ok(v)&&v!=p&&alive(v)){
-   if(z.role[p]=="tueur"&&alive(p)&&(demo||t>=z.ready[p]-5)&&z.role[v]!="tueur")z.ready[p]=t+att(ATT_MEURTRE);
-   else if(z.role[p]=="vengeur"&&z.dead[p]=="kill"&&!z.venge)z.venge=1;else continue;
+   if(z.br&&alive(p)&&(demo||t>=z.ready[p]-5)){z.ready[p]=t+att((t>=FINTS-3600?ATT_MEURTRE/2:ATT_MEURTRE)/(z.role[p]=="rapide"?2:1));
+    if(z.role[v]=="bouclier"&&!z.sh[v]){z.sh[v]=1;continue}z.kills[p]++}
+   else if(z.role[p]=="tueur"&&alive(p)&&(demo||t>=z.ready[p]-5)&&z.role[v]!="tueur")z.ready[p]=t+att(ATT_MEURTRE);
+   else if(z.role[p]=="vengeur"&&z.dead[p]=="kill"&&!z.pub[p]&&!z.venge[p]){z.venge[p]=1;z.kills[p]++}else continue;
    die(v,"kill",r,t);check()}
-  else if(e=="soin"&&!z.meet&&z.role[p]=="medecin"&&alive(p)&&!z.soin&&z.bodies.some(b=>b.v===v)){z.soin=1;delete z.dead[v];z.bodies=z.bodies.filter(b=>b.v!==v);if(z.role[v]=="jumeau"&&z.dead[twin(v)]=="lien")delete z.dead[twin(v)]}
+  else if(e=="soin"&&!z.meet&&z.role[p]=="medecin"&&alive(p)&&!z.soin[p]&&z.bodies.some(b=>b.v===v)){z.soin[p]=1;delete z.dead[v];z.bodies=z.bodies.filter(b=>b.v!==v);if(z.role[v]=="jumeau"&&z.dead[twin(v)]=="lien")delete z.dead[twin(v)]}
   else if((e=="corps"||e=="urgence")&&!z.meet&&alive(p)){const b=z.bodies.find(b=>b.v===v);if(e=="corps"?!b:z.em[p])continue;if(e=="urgence")z.em[p]=1;
    z.meet={by:p,v:e=="corps"?v:null,r:b&&b.r,t,votes:{},news:Object.keys(z.dead).map(Number).filter(i=>!z.pub[i])};z.last=null;for(const i in z.dead)z.pub[i]=1;z.bodies=[]}
   else if(e=="vote"&&z.meet&&alive(p)&&(v===-1||ok(v)&&alive(v))){z.meet.votes[p]=v;if(G.names.every((_,i)=>!alive(i)||i in z.meet.votes))close(t)}
-  else if(e=="clore"&&z.meet&&t>=z.meet.t+att(DUREE_VOTE)-5)close(t)}
- if(z.g&&!z.win&&(demo?T()>=FINAL:now()>=FINTS))end("tueurs");
+  else if(e=="pacte"&&z.br&&ok(v)&&v!=p&&alive(p)&&!z.pub[v]&&allies(p)<2){if(z.of[v+">"+p]&&allies(v)>1)continue;z.of[p+">"+v]=1}
+  else if(e=="rompre"){delete z.of[p+">"+v];delete z.of[v+">"+p]}}
+ if(z.g&&z.br&&!z.win&&!z.finale&&(demo?T()>=FINAL:now()>=FINTS))finale();
+ if(z.g&&!z.br&&!z.win&&(demo?T()>=FINAL:now()>=FINTS))end("tueurs");
  return z}
 /* ===== Liaison entre les appareils =====
    L'écran du salon est le serveur : les téléphones s'y relient directement (WebRTC). Il date chaque action,
@@ -257,11 +280,19 @@ setInterval(()=>{if(real.tab)diffuse({ping:1});else if(peer&&Date.now()-vuA>1500
 const net=()=>{const x=$("net");if(x)x.textContent=demo?"Démo":real.tab?(online?clients.size+" téléphone"+(clients.size>1?"s":"")+" relié"+(clients.size>1?"s":""):"Connexion en cours…"):online?"Relié au salon":"Recherche de l'écran du salon…"};
 // Compare l'état avant/après un message pour prévenir le joueur
 function news(){const a=Z;render();const b=Z,me=cur().s.me;if(!a)return;if(real.tab&&!demo){annonce(a,b);render();return}if(me===null)return;
- if(b.g!=a.g){tab="role";open=false;render();toast("Nouvelle partie : découvre ton rôle.");signal()}
- else if(b.win&&!a.win){tab="carte";render();toast(CAMP[b.win]+" !");signal()}
+ if(b.g!=a.g){tab="role";open=false;render();toast(b.br?"C'est parti : découvre ton atout.":"Nouvelle partie : découvre ton rôle.");signal()}
+ else if(b.win&&!a.win){tab="carte";render();card=false;toast(gagne(b)+" !");signal()}
+ else if(b.duel&&b.duel.n!==a.duel?.n){card=false;open=false;render();scrollTo(0,0)}
+ else if(b.finale&&!a.finale){card=false;tab="carte";render();scrollTo(0,0);toast("Duel final ! Tout le monde au salon.");signal()}
  else if(b.meet&&!a.meet){card=false;open=false;render();scrollTo(0,0);toast("Réunion ! Rassemblez-vous.");signal()}
  else if(a.meet&&!b.meet){tab="carte";render();scrollTo(0,0);signal()}
  else if(b.dead[me]&&!a.dead[me]){tab="carte";open=false;render();scrollTo(0,0)} // sans bruit : ne pas trahir le Tueur
+ else if(b.br&&!b.win){const mien=i=>b.of[me+">"+i]&&b.of[i+">"+me],av=i=>a.of[me+">"+i]&&a.of[i+">"+me],A=G.names.map((_,i)=>i);
+  if(A.some(i=>mien(i)&&b.dead[i]&&!a.dead[i])){toast("Un de tes alliés vient de mourir. Regarde l'onglet Rôle.");signal()}
+  else if(b.sh[me]&&!a.sh[me]){toast("Ton bouclier vient de te sauver !")}
+  else if(A.some(i=>mien(i)&&!av(i)))toast("Alliance conclue. Chut.");
+  else if(A.some(i=>b.of[i+">"+me]&&!b.of[me+">"+i]&&!a.of[i+">"+me]))toast("Quelqu'un te propose une alliance. Regarde l'onglet Rôle, discrètement.")}
+ if(demo&&b.duel&&b.duel.n!==a.duel?.n){const q=b.duel;for(const i of G.names.map((_,i)=>i))if(!b.dead[i]&&i!=me)setTimeout(()=>{if(demo&&Z.duel?.n===q.n){demo.ev.push({e:"tir",g:Z.g,m:Z.m,p:i,n:q.n,v:Math.random()<.1?-1:300+Math.random()*350|0,id:demo.ev.length,t:now()});news()}},q.d*1000+700)}
  if(demo&&b.meet&&!a.meet)setTimeout(()=>{if(!demo||!Z.meet)return;const L=G.names.map((_,i)=>i).filter(i=>!Z.dead[i]);for(const i of L)if(i!=demo.s.me){const c=L.filter(x=>x!=i);demo.ev.push({e:"vote",g:Z.g,m:Z.m,p:i,v:Math.random()<.6?c[Z.meet.t*7%c.length|0]:c[Math.random()*c.length|0],id:demo.ev.length,t:now()})}news()},1500)}
 
 const enc=R=>"MINUIT-"+btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(R)))).replace(/\+/g,".").replace(/\//g,"_").replace(/=/g,"");
@@ -289,20 +320,23 @@ function ball(){let g="";const R=92;
  <path d="M-14 68Q4 76 20 64" stroke="#1c020f" stroke-width="6" stroke-linecap="round" fill="none"/>
  ${[[-122,-30,11],[124,-10,14],[-116,52,8],[112,-112,9],[-98,-116,12]].map(([x,y,r])=>`<path d="M${x} ${y-r}Q${x} ${y} ${x+r} ${y}Q${x} ${y} ${x} ${y+r}Q${x} ${y} ${x-r} ${y}Q${x} ${y} ${x} ${y-r}Z" fill="#fff"/>`).join("")}</svg>`}
 
-const RULES=`<h2>Tuer, trouver, voter</h2><p><b>Avant de jouer :</b> un appareil reste ouvert au salon, sur « Écran du salon ». Tous les téléphones se mettent sur le même Wi-Fi que lui.</p><ol><li>Quelqu'un touche « Lancer la partie » : chaque téléphone reçoit un <b>rôle secret</b>. À onze, il y a deux Tueurs.</li>
-<li><b>Quand tu changes de pièce, touche-la sur la carte.</b> C'est ta position, et personne d'autre ne la voit. Le jeu te la redemande toutes les dix minutes.</li>
-<li>Un Tueur ne peut tuer que s'il est <b>seul dans une pièce avec sa victime</b>. Premier meurtre possible après 10 minutes, puis un toutes les 15 minutes par Tueur.</li>
-<li>Les WC sont une <b>zone neutre</b> : ils ne sont pas sur la carte et on n'y tue personne.</li>
+const RULES=`<h2>Dernier survivant</h2><p><b>Avant de jouer :</b> un appareil reste ouvert au salon, sur « Écran du salon ». Tous les téléphones se mettent sur le même Wi-Fi que lui.</p><ol>
+<li><b>Tout le monde peut tuer tout le monde.</b> Le but : être la dernière personne en vie.</li>
+<li><b>Quand tu changes de pièce, touche-la sur la carte.</b> Personne d'autre ne voit ta position. Le jeu te la redemande toutes les dix minutes.</li>
+<li>Pour tuer, il faut être <b>seul dans une pièce avec sa victime</b> : onglet Rôle, tu touches son prénom, puis tu lui montres ton écran. Première attaque possible après 10 minutes, puis une toutes les 15 minutes. Après 22h30, ça recharge deux fois plus vite.</li>
+<li>Chacun a un <b>atout secret</b> : bouclier, espion, médecin, gâchette rapide ou vengeur.</li>
+<li><b>Les alliances :</b> propose un pacte depuis l'onglet Rôle, deux alliés au maximum. Si un allié meurt, tu sais tout de suite où. Mais il n'en restera qu'un : un allié peut te trahir sans prévenir.</li>
 <li>Tu es mort ? <b>Reste sur place en silence</b> jusqu'à ce qu'on te trouve, dix minutes au maximum. Ne dis jamais qui t'a eu.</li>
-<li>Le corps apparaît sur la carte <b>de ceux qui sont dans la même pièce</b>. Un chrono indique depuis quand la personne est morte. Touche « Signaler le corps » : tous les téléphones passent en réunion et affichent l'heure du décès, pour retrouver qui était avec elle.</li>
-<li>On débat, puis on vote sur le téléphone, trois minutes. Le plus désigné sort. Égalité ou vote blanc : personne ne sort.</li>
-<li>Chacun peut aussi convoquer <b>une réunion d'urgence</b> par partie, depuis son téléphone ou avec le buzzer de l'écran du salon.</li>
-<li>Les innocents gagnent quand tous les Tueurs sont sortis. Les Tueurs gagnent quand ils sont aussi nombreux que les autres, ou s'il en reste un à 23h30. Ensuite, on peut relancer une partie avec de nouveaux rôles.</li></ol>
+<li>Le corps apparaît sur la carte de ceux qui sont dans la même pièce, avec le temps écoulé depuis la mort. « Signaler le corps » lance une <b>réunion</b> : trois minutes pour débattre et voter. Le plus désigné est éliminé. Égalité ou vote blanc : personne ne sort.</li>
+<li>Chacun peut convoquer <b>une réunion d'urgence</b> par partie, depuis son téléphone ou avec le buzzer.</li>
+<li><b>Plus que deux ? Duel final</b> au salon : au signal, le plus rapide à toucher son écran gagne. À 23h30, s'il reste plus de deux survivants, ils font tous le duel.</li>
+<li>Les WC sont une <b>zone neutre</b>. Personne ne court dans les escaliers.</li></ol>
+<h2>Les atouts</h2>${ATOUTS.map(k=>`<p><b>${ROLES[k][0]}.</b> ${ROLES_BR[k]||ROLES[k][1]}</p>`).join("")}
 <h2>Les missions</h2><ol><li>Entre 18h et 23h25, <b>huit missions secrètes</b> tombent n'importe quand sur ton téléphone. Chacun a ses propres horaires.</li>
 <li>Réussis-les sans te faire repérer : 1 à 3 points. Les morts continuent leurs missions.</li>
 <li>Tu soupçonnes quelqu'un ? Dis <b>« T'es en mission ! »</b> Si c'est vrai, tu gagnes 1 point et l'agent en perd 1. Si c'est faux, tu perds 1 point.</li></ol>
-<h2>Tous les rôles</h2>${Object.values(ROLES).map(x=>`<p><b>${x[0]}.</b> ${x[1]}</p>`).join("")}
-<h2>Les points</h2><p>À chaque partie : 3 si ton camp gagne, 1 si tu es en vie à la fin. À 23h30, chacun envoie son score et le dernier du classement reçoit un gage.</p>
+<h2>Les points</h2><p>Dernier survivant : 6. Perdant du duel : 2. Chaque élimination : 1. Les points de missions s'ajoutent. À 23h30, chacun envoie son score et le dernier du classement reçoit un gage.</p>
+<h2>Variante : Tueurs cachés</h2><p>Même carte et mêmes réunions, mais seuls deux Tueurs secrets peuvent tuer. Les autres gagnent s'ils les éliminent tous au vote. Les Tueurs gagnent s'ils deviennent aussi nombreux que les autres, ou s'il en reste un à 23h30. Camp gagnant : 3 points, survivants : 1.</p>${["tueur","detective","medecin","bouffon","garde","maire","vengeur","jumeau","innocent"].map(k=>`<p><b>${ROLES[k][0]}.</b> ${ROLES[k][1]}</p>`).join("")}
 <p><small>Une mission met quelqu'un mal à l'aise ? On passe, sans discuter. Personne ne suit quelqu'un dans la salle de bain quand elle est occupée pour de vrai.</small></p>`;
 
 function invite(){const R=dec(location.hash);if(!R||PRENOMS.length||!RELIE)return;if(real.r&&enc(real.r)==enc(R))return;if(real.r){attente=R;return}rejoint(R)}
@@ -312,7 +346,7 @@ function setup(){
  if(view=="new"){const d=real.draft&&real.draft.n?real.draft:(real.draft={n:Array(11).fill(""),p:[...PIECES]});
   const L=(k,l)=>d[k].map((x,i)=>`<input id="${k}${i}" data-k="${k}" data-n="${i}" aria-label="${l} ${i+1}" placeholder="${l} ${i+1}" maxlength="16" autocomplete="off" value="${esc(x)}" style="margin-top:8px">`).join("")+`<div class="row" style="margin-top:8px"><button data-a="add:${k}">Ajouter</button><button data-a="del:${k}">Retirer</button></div>`;
   return`<h1>Ta bande</h1><p>Écris les prénoms de tout le monde, toi compris.</p>${L("n","Prénom")}<h2>Les pièces</h2><p>Elles forment la carte. Dehors compte aussi, si vous y allez.</p>${L("p","Pièce")}<button class="p w" data-a="create">Créer la partie</button><button class="w" data-a="v:">Retour</button>`}
- return`<div class="hero">${ball()}<h1>Opération Minuit</h1><p>Des Tueurs parmi vous, une carte, des corps à trouver. Survis jusqu'à minuit.</p></div>
+ return`<div class="hero">${ball()}<h1>Opération Minuit</h1><p>Tout le monde peut tuer tout le monde. Fais des alliances, trahis-les : il n'en restera qu'un.</p></div>
  ${RELIE?`<button class="p w" data-a="v:new">Créer la partie</button><button class="t w" data-a="v:code">J'ai reçu une invitation</button><button class="w" data-a="demo">Essayer une démo</button>`:`<button class="p w" data-a="demo">Essayer la démo</button><p><small>Cette page est une démo pour une personne. La vraie partie se joue sur le site du jeu.</small></p>`}${RULES}`}
 function pick(){return`<div class="hero">${ball()}<h1>Qui es-tu ?</h1><p>Touche ton prénom. Pas celui du voisin, on te voit.</p></div><div class="names">${G.names.map((n,i)=>`<button id="p${i}" data-a="me:${i}">${esc(n)}</button>`).join("")}</div>${demo?"":`<h2>Écran du salon</h2><p>Indispensable : c'est lui qui relie tous les téléphones. Branche-le, garde cette page ouverte toute la soirée, et mettez tout le monde sur le même Wi-Fi.</p><button class="t w" data-a="tab1">Cet appareil est l'écran du salon</button>`}${demo||PRENOMS.length?"":share()}`}
 const share=()=>`<h2>Inviter les autres</h2><p>Envoie ce message dans le groupe. Gardez tous le même navigateur du début à la fin.</p><textarea id="msg" readonly>${esc(msg())}</textarea><button class="t w" data-a="copy">Copier le message</button>`;
@@ -324,17 +358,18 @@ function plan(){const S=cur().s,W=[4,2,3,3,2,4],Zs=G.rooms.join()===PIECES.join(
  return Zs.map(([t,L])=>`${t?`<h3>${t}</h3>`:""}<div class="plan">${L.map((x,q)=>{const i=k++,b=S.room===i?Z.bodies.filter(b=>b.r===i&&b.v!=S.me):[];return`<button id="r${i}" data-a="room:${i}" aria-pressed="${S.room===i}" class="${b.length?"corps":""}" style="grid-column:span ${q==L.length-1&&L.length%2?6:W[q%6]}"><span>${esc(x)}</span>${b.map(b=>`<svg viewBox="0 0 40 40" width="38" aria-hidden="true"><path d="M6 38V18a14 14 0 0 1 28 0v20Z" fill="#2b0417"/><path d="M20 12v16M14 18h12" stroke="#ffe3ec" stroke-width="4"/></svg><b>${nm(b.v)}</b>`).join("")}${S.room===i&&!b.length?"<b>Tu es ici</b>":""}</button>`}).join("")}</div>`).join("")}
 function carte(){const S=cur().s,b=Z.bodies.filter(b=>b.r===S.room&&b.v!=S.me),d=mort();
  let h=`<div class="hero s">${ball()}<div><b>${esc(G.names[S.me])}${Z.g&&d?" · Fantôme":""}</b><div class="big" id="cd"></div><small>avant minuit · ${score()} pt<br><span id="net"></span></small></div></div>`;
- if(!Z.g)h+=`<div class="file"><p class="txt">L'écran du salon doit être allumé. Attendez que tout le monde ait choisi son prénom, puis une seule personne lance.</p><button class="p w" data-a="new">Lancer la partie</button></div>`;
- else if(Z.win)h+=`<div class="file"><div class="big" style="color:inherit">${CAMP[Z.win]} !</div>${G.names.map((_,i)=>`<div class="li"><span>${nm(i)}${Z.dead[i]?" (mort)":""}</span><b>${ROLES[Z.role[i]][0]}</b></div>`).join("")}${T()<FINAL?`<button class="p w" data-a="new">Relancer avec de nouveaux rôles</button>`:""}</div>`;
+ if(!Z.g)h+=`<div class="file"><p class="txt">L'écran du salon doit être allumé. Attendez que tout le monde ait choisi son prénom, puis une seule personne lance.</p>${lance()}</div>`;
+ else if(Z.win)h+=`<div class="file"><div class="big" style="color:inherit">${esc(gagne(Z))} !</div>${bilan()}${T()<FINAL?lance("Relancer : "):""}</div>`;
+ else if(Z.finale)h+=duelInfo();
  else{
   if(d)h+=`<div class="file"><div class="big" style="color:inherit">${{kill:"Tu es mort",vote:"Le vote t'a sorti",lien:"Ton Inséparable est mort"}[d]}</div><p>${d=="kill"&&!Z.pub[S.me]?"Reste sur place en silence jusqu'à ce qu'on te trouve. Pas un mot sur ton assassin.":d=="lien"&&!Z.pub[S.me]?"Tu meurs avec lui. Garde le silence : ce sera annoncé à la prochaine réunion.":"Tu es un fantôme : tes missions continuent, mais plus de vote ni d'indice."}</p></div>`;
   else if(b.length)h+=`<div class="file"><div class="big" style="color:inherit">Un corps, ici !</div>${b.map(b=>`<p class="txt">${nm(b.v)} est mort dans : ${rm(b.r)}.</p><p>Mort depuis</p><div class="big" data-t="${b.t}" style="color:inherit;margin-bottom:12px"></div><button class="p w" data-a="corps:${b.v}">Signaler le corps</button>`).join("")}</div>`;
-  else if(Z.last)h+=`<div class="file"><b>Dernier vote</b><p class="txt">${Z.last.out===null?"Personne n'est sorti.":nm(Z.last.out)+" est sorti. Son rôle : "+ROLES[Z.role[Z.last.out]][0]+"."}</p>${Object.entries(Z.last.c).sort((a,b)=>b[1]-a[1]).map(([i,c])=>`<div class="li"><span>${+i<0?"Vote blanc":nm(i)}</span><b>${c} voix</b></div>`).join("")}</div>`}
+  else if(Z.last)h+=`<div class="file"><b>Dernier vote</b><p class="txt">${Z.last.out===null?"Personne n'est sorti.":nm(Z.last.out)+" est sorti. Son "+mot()+" : "+ROLES[Z.role[Z.last.out]][0]+"."}</p>${Object.entries(Z.last.c).sort((a,b)=>b[1]-a[1]).map(([i,c])=>`<div class="li"><span>${+i<0?"Vote blanc":nm(i)}</span><b>${c} voix</b></div>`).join("")}</div>`}
  h+=`<h2>${S.room===null?"Où es-tu ?":"La carte"}</h2><p>Touche ta pièce à chaque fois que tu bouges.</p>${plan()}`;
- if(Z.g&&!Z.win){const v=G.names.map((_,i)=>i).filter(i=>!Z.pub[i]);
+ if(Z.g&&!Z.win&&!Z.finale){const v=G.names.map((_,i)=>i).filter(i=>!Z.pub[i]);
   h+=`<h2>Encore en vie, a priori</h2><p>${v.map(nm).join(", ")}</p>`;
   if(!d)h+=Z.em[S.me]?`<p>Tu as déjà utilisé ta réunion d'urgence.</p>`:view=="urg"?`<p>Une seule fois par partie. Sûr de toi ?</p><div class="row"><button class="p" data-a="urgence">Oui, réunion !</button><button data-a="v:">Annuler</button></div>`:`<button class="w" data-a="v:urg">Réunion d'urgence</button>`}
- if(demo&&Z.g&&!Z.win)h+=`<h2>Pour la démo</h2><div class="row"><button class="t" data-a="sim">Simuler un meurtre</button><button data-a="new">Changer de rôle</button></div>`;
+ if(demo&&Z.g&&!Z.win)h+=`<h2>Pour la démo</h2><div class="row">${Z.finale?"":`<button class="t" data-a="sim">Simuler un meurtre</button>`}<button data-a="new:br">Changer d'atout</button><button data-a="new:tueurs">Voir la variante Tueurs cachés</button></div>`;
  return h}
 function reunion(){const S=cur().s,m=Z.meet,mv=m.votes[S.me],L=G.names.map((_,i)=>i).filter(i=>!Z.dead[i]),c=Object.keys(m.votes).length;
  return`<h1>Réunion !</h1><div class="file"><p class="txt">${m.v!==null?`${nm(m.by)} a trouvé le corps de ${nm(m.v)}. Lieu : ${rm(m.r)}.`:`${nm(m.by)} convoque une réunion d'urgence.`}</p>${m.v!==null?`<p>Mort depuis <b>${duree(m.t-Z.at[m.v])}</b> au moment du signalement, donc vers <b>${heure(Z.at[m.v])}</b>.${mort()?"":" Qui était avec "+nm(m.v)+" à ce moment-là ?"}</p>${etais(Z.at[m.v])&&S.me!==m.v?`<p>Toi, d'après ta carte, tu étais ici : <b>${etais(Z.at[m.v])}</b>. Personne d'autre ne voit cette ligne.</p>`:""}`:""}${m.news.filter(i=>i!==m.v).length?`<p>Autres morts depuis la dernière fois : <b>${m.news.filter(i=>i!==m.v).map(i=>nm(i)+" (vers "+heure(Z.at[i])+")").join(", ")}</b></p>`:""}<div class="big" id="vt" style="color:inherit"></div><p>${c} vote${c>1?"s":""} sur ${L.length}</p></div>
@@ -346,17 +381,37 @@ function pouvoir(k){const S=cur().s,me=S.me,d=mort(),A=G.names.map((_,i)=>i),oth
  if(k=="jumeau")h+=`<p>L'autre Inséparable : <b>${oth.map(nm).join("")}</b></p>`;
  if(k=="garde")h+=`<p>Ton protégé : <b>${nm(Z.prot)}</b></p>`;
  if(k=="detective")for(const x in S.inv)if(x.startsWith(Z.g+"-"))h+=`<p><b>${nm(S.inv[x])}</b> ${Z.role[S.inv[x]]=="tueur"?"est un Tueur !":"n'est pas un Tueur."}</p>`;
- if(k=="vengeur"&&d=="kill"&&!Z.pub[me]&&!Z.venge)return h+(here?`<h2>Ta vengeance</h2><p>Qui emportes-tu ? Son corps tombera dans la pièce où tu es.</p>${btns(A.filter(i=>!Z.dead[i]),"kill")}`:need);
+ if(k=="vengeur"&&d=="kill"&&!Z.pub[me]&&!Z.venge[me])return h+(here?`<h2>Ta vengeance</h2><p>Qui emportes-tu ? Son corps tombera dans la pièce où tu es.</p>${btns(A.filter(i=>i!=me&&!(Z.br?Z.pub:Z.dead)[i]),"kill")}`:need);
  if(d)return h+"<p>Tu es un fantôme : ton pouvoir est éteint.</p>";
- if(k=="medecin"){const b=Z.bodies.filter(b=>b.r===S.room);return h+(Z.soin?"<p>Tu as déjà utilisé ton soin.</p>":b.length?`<h2>Ramener à la vie</h2>${btns(b.map(b=>b.v),"soin")}`:"<p>Aucun corps dans ta pièce pour le moment.</p>")}
+ if(k=="medecin"){const b=Z.bodies.filter(b=>b.r===S.room);return h+(Z.soin[me]?"<p>Tu as déjà utilisé ton soin.</p>":b.length?`<h2>Ramener à la vie</h2>${btns(b.map(b=>b.v),"soin")}`:"<p>Aucun corps dans ta pièce pour le moment.</p>")}
  if(k=="detective")return h+(Z.g+"-"+Z.m in S.inv?"<p>Prochaine enquête après la prochaine réunion.</p>":`<h2>Enquêter</h2><p>Choix définitif.</p>${btns(A.filter(i=>i!=me&&!Z.pub[i]),"inv")}`);
- if(k=="tueur"){const w=Z.ready[me]-now();if(w>0)return h+`<h2>Couteau en recharge</h2><div class="big" id="rc" style="color:inherit"></div>`;
-  return h+(here?`<h2>Tuer dans : ${rm(S.room)}</h2><p>Seulement si vous êtes tous les deux seuls dans la pièce. Touche le prénom, puis montre ton écran à ta victime.</p>${btns(A.filter(i=>!Z.dead[i]&&Z.role[i]!="tueur"),"kill")}`:need)}
+ if(k=="espion"){for(const x in S.esp)if(x.startsWith(Z.g+"-"))h+=`<p><b>${nm(S.esp[x][0])}</b> avait tué ${S.esp[x][1]} personne${S.esp[x][1]>1?"s":""}.</p>`;
+  return h+(Z.g+"-"+Z.m in S.esp?"<p>Prochain espionnage après la prochaine réunion.</p>":`<p>Qui espionnes-tu ? Choix définitif.</p>${btns(A.filter(i=>i!=me&&!Z.pub[i]),"esp")}`)}
+ if(k=="bouclier")return h+(Z.sh[me]?"<p>Ton bouclier est cassé.</p>":"<p>Ton bouclier est intact.</p>");
+ if(k=="tueur"||k=="arme"){const w=Z.ready[me]-now();if(w>0)return h+`<h2>Arme en recharge</h2><div class="big" id="rc" style="color:inherit"></div>`;
+  return h+(here?`<h2>Tuer dans : ${rm(S.room)}</h2><p>Seulement si vous êtes tous les deux seuls dans la pièce. Touche le prénom, puis montre ton écran à ta victime.</p>${btns(A.filter(i=>i!=me&&(Z.br?!Z.pub[i]:!Z.dead[i]&&Z.role[i]!="tueur")),"kill")}`:need)}
  return h}
 function role(){const S=cur().s,k=Z.role[S.me];
- if(!Z.g)return`<h1>Ton rôle</h1><p>Les rôles tombent dès que quelqu'un lance la partie depuis l'onglet Carte.</p>`;
- return`<h1>Ton rôle</h1><div class="file">${open?`<b>Tu es</b><div class="big" style="color:inherit">${ROLES[k][0]}</div><p>${ROLES[k][1]}</p>${Z.win?"":pouvoir(k)}<button class="w" data-a="hide">Cacher mon rôle</button>`:`<p class="txt">Vérifie que personne ne regarde ton écran.</p><button class="p w" data-a="open">Voir mon rôle secret</button>`}</div>`}
-const couic=()=>`<div class="hero">${ball()}<h1>Couic !</h1><p style="font-size:21px;font-weight:600">Tu viens de te faire éliminer.</p><p>Reste ici en silence jusqu'à ce qu'on trouve ton corps. Pas un mot sur la personne qui te montre cet écran.</p></div><button class="p w" data-a="fait">Fermer</button>`;
+ if(!Z.g)return`<h1>Ton rôle</h1><p>Tout commence dès que quelqu'un lance la partie depuis l'onglet Carte.</p>`;
+ return`<h1>${Z.br?"Ton jeu secret":"Ton rôle"}</h1><div class="file">${open?`<b>${Z.br?"Ton atout":"Tu es"}</b><div class="big" style="color:inherit">${ROLES[k][0]}</div><p>${Z.br&&ROLES_BR[k]||ROLES[k][1]}</p>${Z.win||Z.finale?"":pouvoir(k)+(Z.br?(mort()?"":pouvoir("arme"))+alliances():"")}<button class="w" data-a="hide">Cacher</button>`:`<p class="txt">Vérifie que personne ne regarde ton écran.</p><button class="p w" data-a="open">Voir mon ${mot()} secret</button>`}</div>`}
+const couic=()=>cible!==null&&!Z.dead[cible]?`<div class="hero">${ball()}<h1>${Z.sh[cible]?"Raté !":"Attends…"}</h1><p style="font-size:21px;font-weight:600">${Z.sh[cible]?nm(cible)+" avait un bouclier.":"L'attaque part vers l'écran du salon."}</p><p>${Z.sh[cible]?"Il est cassé maintenant, mais ton arme doit recharger. Cours.":"Si rien ne se passe, elle n'a pas été acceptée : arme en recharge, réunion ou personne déjà morte."}</p></div><button class="p w" data-a="fait">Fermer</button>`:`<div class="hero">${ball()}<h1>Couic !</h1><p style="font-size:21px;font-weight:600">Tu viens de te faire éliminer.</p><p>Reste ici en silence jusqu'à ce qu'on trouve ton corps. Pas un mot sur la personne qui te montre cet écran.</p></div><button class="p w" data-a="fait">Fermer</button>`;
+const lance=(t="")=>`<button class="p w" data-a="new:br">${t}Dernier survivant</button><button class="w" data-a="new:tueurs">${t}Variante : Tueurs cachés</button>`;
+const mot=()=>Z.br?"atout":"rôle";
+const bilan=()=>G.names.map((_,i)=>`<div class="li"><span>${nm(i)}${Z.dead[i]?" (mort)":""}${Z.res&&i in Z.res?" · "+(Z.res[i]<0?"faux départ":Z.res[i]+" ms"):""}</span><b>${ROLES[Z.role[i]][0]}${Z.br?" · "+Z.kills[i]+" victime"+(Z.kills[i]>1?"s":""):""}</b></div>`).join("");
+const finalistes=()=>G.names.map((_,i)=>i).filter(i=>!Z.dead[i]);
+const duelInfo=()=>`<div class="file"><div class="big" style="color:inherit">Duel final</div><p class="txt">${finalistes().map(nm).join(" contre ")}</p>${Z.res?"<p>Faux départ général ou égalité parfaite : on recommence.</p>":""}<p>Rassemblez-vous au salon. Au signal « TIRE ! », chaque finaliste touche son écran : le plus rapide gagne tout. Toucher trop tôt, c'est perdu.</p>${Z.duel?`<p><b>Duel en cours…</b></p><button class="w" data-a="duel">Relancer si quelqu'un est bloqué (après 20 s)</button>`:`<button class="p w" data-a="duel">Lancer le duel</button>`}</div>`;
+// Chaque téléphone mesure sa propre réaction : la vitesse du Wi-Fi ne compte pas
+function duel(){const q=Z.duel,me=cur().s.me;if(duelVu?.n!==q.n){const d=duelVu={n:q.n,go:0};setTimeout(()=>{if(duelVu===d&&Z?.duel?.n===q.n){main();requestAnimationFrame(()=>{d.go=performance.now()})}d.feu=1;if(duelVu===d&&Z?.duel?.n===q.n)main()},q.d*1000)}
+ const f=q.tirs[me]??duelVu.v;
+ return f!==undefined?`<div class="hero">${ball()}<h1>${f<0?"Trop tôt !":f+" ms"}</h1><p>On attend l'adversaire…</p></div>`:`<button class="buzz tir${duelVu.feu?" feu":""}" data-a="tir">${duelVu.feu?"TIRE !":"Attends…"}</button><p style="text-align:center">${duelVu.feu?"":"Ne touche à rien avant le signal."}</p>`}
+function alliances(){const S=cur().s,me=S.me,A=G.names.map((_,i)=>i).filter(i=>i!=me),of=(a,b)=>Z.of[a+">"+b],al=A.filter(i=>of(me,i)&&of(i,me)),rec=A.filter(i=>of(i,me)&&!of(me,i)&&!Z.dead[i]),env=A.filter(i=>of(me,i)&&!of(i,me)&&!Z.pub[i]);
+ let h=`<h2>Tes alliances</h2><p>Deux alliés au maximum. Si un allié meurt, tu sais tout de suite où. Rien ne t'empêche de le trahir.</p>`;
+ h+=al.map(i=>`<div class="li"><span><b>${nm(i)}</b> ${Z.dead[i]?Z.dead[i]=="vote"?"est sorti au vote":`est mort : ${rm(Z.lieu[i])}, vers ${heure(Z.at[i])}`:"est en vie"}</span>${Z.dead[i]?"":`<button data-a="rompre:${i}">Rompre</button>`}</div>`).join("");
+ if(mort())return h;
+ h+=rec.map(i=>`<div class="li"><span><b>${nm(i)}</b> te propose une alliance</span><button class="t" data-a="pacte:${i}">Accepter</button><button data-a="rompre:${i}">Non</button></div>`).join("");
+ if(env.length)h+=`<p>En attente de réponse : ${env.map(nm).join(", ")}</p>`;
+ const L=A.filter(i=>!Z.pub[i]&&!of(me,i)&&!of(i,me));
+ return h+(al.filter(i=>!Z.dead[i]).length<2&&L.length?`<p>Proposer une alliance à :</p><div class="row">${L.map(i=>`<button data-a="pacte:${i}">${nm(i)}</button>`).join("")}</div>`:"")}
 function mission(){const S=cur().s,n=nslots();
  if(!n)return`<h1>Missions</h1><div class="file"><p class="txt">Ta première mission tombera le 31 décembre, un peu après ${hh(DEBUT)}. Quand exactement ? Surprise.</p></div>`;
  const s=n-1,m=M(s);let h=`<h1>Missions</h1><div class="file"><b>Mission de ${hh(heures()[s])}</b>`;
@@ -370,7 +425,7 @@ const acts=s=>{const v=cur().s.m[s];return`<div class="row"><button id="ok${s}" 
 const step=(k,v,l="")=>`<span class="row" style="align-items:center;flex-wrap:nowrap"><button id="${k}-" data-a="st:${k}:-1" aria-label="Moins ${l}">−</button><b style="min-width:26px;text-align:center">${v}</b><button id="${k}+" data-a="st:${k}:1" aria-label="Plus ${l}">+</button></span>`;
 
 function regles(){return`<h1>Règles</h1>${RULES}
- ${demo||PRENOMS.length?"":share()}${demo?"":`<h2>Réglages</h2>${view=="chg"?`<p>Tes points de mission sur ce téléphone seront effacés.</p><div class="row"><button class="p" data-a="reset">Changer de joueur</button>${PRENOMS.length?"":`<button class="p" data-a="quit">Quitter la partie</button>`}<button data-a="v:">Annuler</button></div>`:view=="force"?`<p>La partie en cours s'arrête pour tout le monde.</p><div class="row"><button class="p" data-a="new">Oui, tout relancer</button><button data-a="v:">Annuler</button></div>`:`<div class="row"><button data-a="v:chg">Changer de joueur</button><button data-a="v:force">Relancer une partie</button></div>`}`}`}
+ ${demo||PRENOMS.length?"":share()}${demo?"":`<h2>Réglages</h2>${view=="chg"?`<p>Tes points de mission sur ce téléphone seront effacés.</p><div class="row"><button class="p" data-a="reset">Changer de joueur</button>${PRENOMS.length?"":`<button class="p" data-a="quit">Quitter la partie</button>`}<button data-a="v:">Annuler</button></div>`:view=="force"?`<p>La partie en cours s'arrête pour tout le monde.</p><div class="row"><button data-a="v:">Annuler</button></div>${lance("Relancer : ")}`:`<div class="row"><button data-a="v:chg">Changer de joueur</button><button data-a="v:force">Relancer une partie</button></div>`}`}`}
 function final(){const S=cur().s,s=score();let h=`<h1>Scores</h1><h2>Ton score : ${s}</h2>`;
  if(T()<FINAL)return h+`<p>Le classement ouvre à <b>${hh(FINAL)}</b>. Valide tes missions réussies avant.</p>`;
  h+=`<button class="p w" data-a="score">${S.me in Z.scores?"Renvoyer mon score":"Envoyer mon score"}</button>`;
@@ -387,9 +442,10 @@ function salon(){const V=G.names.map((_,i)=>i).filter(i=>!Z.pub[i]),m=Z.meet;
   <div style="text-align:center"><div class="big geant" id="vt"></div><p>${Object.keys(m.votes).length} vote${Object.keys(m.votes).length>1?"s":""} sur ${V.length}</p><p>On attend : <b>${V.filter(i=>!(i in m.votes)).map(nm).join(", ")}</b></p><button class="p w" id="clore" data-a="clore" hidden>Temps écoulé : clore le vote</button></div></div>`;
  if(view=="buzz")return`<h1>Qui convoque la réunion ?</h1><p>Une seule fois par partie et par personne.</p><div class="names">${V.filter(i=>!Z.em[i]).map(i=>`<button class="p" data-a="bz:${i}">${nm(i)}</button>`).join("")}</div><button class="w" data-a="v:">Annuler</button>`;
  const tete=`<div class="hero">${ball()}<h1>Opération Minuit</h1><div class="big geant" id="cd"></div><small>avant minuit · <span id="net"></span></small></div>`;let d;
- if(!Z.g)d=`<h2>Rejoindre la partie</h2><p>Scanne avec l'appareil photo, puis touche ton prénom.</p><div id="qr"></div><button class="p w" data-a="new">Tout le monde est prêt : lancer</button>`;
- else if(T()>=FINAL)d=`<h2>Scores</h2>`+(classement()||"<p>Chacun envoie son score depuis l'onglet Scores de son téléphone.</p>");
- else if(Z.win)d=`<div class="file"><div class="big" style="color:inherit">${CAMP[Z.win]} !</div>${G.names.map((_,i)=>`<div class="li"><span>${nm(i)}${Z.dead[i]?" (mort)":""}</span><b>${ROLES[Z.role[i]][0]}</b></div>`).join("")}<button class="p w" data-a="new">Relancer avec de nouveaux rôles</button></div>`;
+ if(!Z.g)d=`<h2>Rejoindre la partie</h2><p>Scanne avec l'appareil photo, puis touche ton prénom.</p><div id="qr"></div>${lance("Lancer : ")}`;
+ else if(Z.finale&&!Z.win)d=duelInfo();
+ else if(T()>=FINAL)d=(Z.win?`<div class="file"><div class="big" style="color:inherit">${esc(gagne(Z))} !</div></div>`:"")+`<h2>Scores</h2>`+(classement()||"<p>Chacun envoie son score depuis l'onglet Scores de son téléphone.</p>");
+ else if(Z.win)d=`<div class="file"><div class="big" style="color:inherit">${esc(gagne(Z))} !</div>${bilan()}${lance("Relancer : ")}</div>`;
  else d=`<button class="buzz" data-a="v:buzz">Buzzer<small>Réunion d'urgence</small></button>${Z.last?`<p style="text-align:center"><b>Dernier vote :</b> ${Z.last.out===null?"personne n'est sorti.":nm(Z.last.out)+" est sorti ("+ROLES[Z.role[Z.last.out]][0]+")."}</p>`:""}<p style="text-align:center"><b>En vie, a priori :</b> ${V.map(nm).join(", ")}</p>`;
  return son+`<div class="duo">${tete}<div>${d}</div></div><p style="text-align:center;margin-top:40px"><button data-a="tab0">Quitter l'écran du salon</button></p>`}
 let qrP;
@@ -398,16 +454,18 @@ function qr(){const q=$("qr");if(!q)return;const put=()=>{try{const c=qrcode(0,"
 function dire(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="fr-FR";speechSynthesis.speak(u)}catch(e){}}
 function alarme(){for(let i=0;i<4;i++)setTimeout(signal,i*700)}
 function annonce(a,b){const n=i=>G.names[i];
- if(b.g!=a.g){signal();dire("Nouvelle partie. Regardez votre rôle, en secret.")}
- else if(b.win&&!a.win){alarme();setTimeout(()=>dire(CAMP[b.win]+" !"),2900)}
+ if(b.g!=a.g){signal();dire(b.br?"C'est parti. Il n'en restera qu'un.":"Nouvelle partie. Regardez votre rôle, en secret.")}
+ else if(b.win&&!a.win){alarme();setTimeout(()=>dire(gagne(b)+" !"),2900)}
+ else if(b.finale&&!a.finale){alarme();setTimeout(()=>dire("Duel final ! "+G.names.filter((_,i)=>!b.dead[i]).join(" contre ")+". Tout le monde au salon."),2900)}
+ else if(b.duel&&b.duel.n!==a.duel?.n)dire("Attention.")
  else if(b.meet&&!a.meet){view="";alarme();setTimeout(()=>dire(b.meet.v!==null?`Réunion ! ${n(b.meet.by)} a trouvé le corps de ${n(b.meet.v)}. Lieu : ${G.rooms[b.meet.r]}. Mort vers ${heure(b.at[b.meet.v]).replace("h"," heures ")}.`:`Réunion d'urgence, convoquée par ${n(b.meet.by)} !`),2900)}
- else if(a.meet&&!b.meet){signal();dire(b.last?.out==null?"Personne ne sort.":`${n(b.last.out)} est sorti. Son rôle : ${ROLES[b.role[b.last.out]][0]}.`)}}
+ else if(a.meet&&!b.meet){signal();dire(b.last?.out==null?"Personne ne sort.":`${n(b.last.out)} est sorti. Son ${b.br?"atout":"rôle"} : ${ROLES[b.role[b.last.out]][0]}.`)}}
 let verrou;async function veille(){if(real.tab&&!document.hidden)try{verrou=await navigator.wakeLock.request("screen")}catch(e){}}
 
 const VUES={carte,mission,role,regles,final};
 function main(){const S=cur().s,play=G&&S.me!==null&&S.me<G.n;Z=G?fold(cur().ev):null;
  const tb=!demo&&real.tab&&G;document.body.classList.toggle("salon",!!tb);
- $("app").innerHTML=attente&&!demo?`<h1>Changer de partie ?</h1><p>Ce lien ouvre une autre partie. Celle enregistrée sur cet appareil sera remplacée.</p><button class="p w" data-a="oui">Rejoindre la nouvelle</button><button class="w" data-a="non">Garder l'ancienne</button>`:tb?salon():!G?setup():!play?pick():Z.meet?reunion():card?couic():VUES[tab]();
+ $("app").innerHTML=attente&&!demo?`<h1>Changer de partie ?</h1><p>Ce lien ouvre une autre partie. Celle enregistrée sur cet appareil sera remplacée.</p><button class="p w" data-a="oui">Rejoindre la nouvelle</button><button class="w" data-a="non">Garder l'ancienne</button>`:tb?salon():!G?setup():!play?pick():Z.meet?reunion():Z.duel&&!mort()?duel():card?couic():VUES[tab]();
  $("nav").innerHTML=play&&!attente&&!tb&&!card&&!Z.meet?`<nav><div>${[["carte","Carte"],["role","Rôle"],["mission","Mission"],["regles","Règles"],["final","Scores"]].map(([k,l])=>`<button id="t-${k}" data-a="tab:${k}" ${tab==k?'aria-current="page"':""}>${l}</button>`).join("")}</div></nav>`:"";
  sig=sigOf();if(tb)qr();net();tick()}
 function render(){const f=document.activeElement?.id,C=cur();G=C.r?build(C.r):null;
@@ -425,7 +483,7 @@ function tick(){const l=Math.max(0,Math.ceil((MINUIT-T())*60)),h=Math.floor(l/36
  if($("cd"))$("cd").textContent=l?h+":"+mmss(l%3600).padStart(5,"0"):"Minuit !";
  document.querySelectorAll("[data-t]").forEach(x=>x.textContent=duree(now()-x.dataset.t));
  if($("vt")){const v=Math.max(0,Math.ceil(Z.meet.t+DUREE_VOTE-now()));$("vt").textContent=mmss(v);$("clore").hidden=v>0||!!mort()}
- const S=cur().s,rp=!demo&&G&&S.me!==null&&!real.tab&&!attente&&!card&&Z.g&&!Z.win&&!Z.meet&&!mort()&&S.room!==null&&now()-(S.vu||0)>600,rh=rp?`<b>Toujours ici : ${rm(S.room)} ?</b><div class="row"><button data-a="ici">Oui</button><button data-a="bouge">J'ai bougé</button></div>`:"";
+ const S=cur().s,rp=!demo&&G&&S.me!==null&&!real.tab&&!attente&&!card&&Z.g&&!Z.win&&!Z.meet&&!Z.finale&&!mort()&&S.room!==null&&now()-(S.vu||0)>600,rh=rp?`<b>Toujours ici : ${rm(S.room)} ?</b><div class="row"><button data-a="ici">Oui</button><button data-a="bouge">J'ai bougé</button></div>`:"";
  if($("rap").dataset.k!==(rp?String(S.room):"")){$("rap").dataset.k=rp?String(S.room):"";$("rap").innerHTML=rh;if(rp)try{navigator.vibrate?.(80)}catch(e){}}
  if($("rc"))$("rc").textContent=mmss(Math.max(0,Math.ceil(Z.ready[cur().s.me]-now())));
  if(open&&Date.now()>openT){open=false;main();return}
@@ -434,7 +492,7 @@ let ac;
 function signal(){try{navigator.vibrate?.([200,100,200]);if(ac)[0,.18,.36].forEach((d,i)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=[660,880,1175][i];g.gain.setValueAtTime(.25,ac.currentTime+d);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d+.3);o.connect(g).connect(ac.destination);o.start(ac.currentTime+d);o.stop(ac.currentTime+d+.3)})}catch(e){}}
 
 const keep=()=>openT=Date.now()+45e3;
-const ouvreDemo=()=>{const g=(Z?.g||0)+1;demo.ev.push({e:"new",g,id:demo.ev.length,t:now()})};
+const ouvreDemo=mode=>{const g=(Z?.g||0)+1;demo.ev.push({e:"new",g,mode,id:demo.ev.length,t:now()})};
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b)return;const[a,x,y]=b.dataset.a.split(":"),S=cur().s;let topp=false;keep();try{ac=ac||new AudioContext();ac.resume()}catch(e){}
  if(a=="v"){view=x;topp=["new","code",""].includes(x)&&!G}
  else if(a=="add"){if(real.draft[x].length<(x=="n"?20:14))real.draft[x].push("")}
@@ -451,22 +509,27 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b
  else if(a=="ici"){S.vu=now()}
  else if(a=="bouge"){tab="carte";S.vu=now();view="";save();render();document.querySelector(".plan")?.scrollIntoView({block:"start"});scrollBy(0,-60);return}
  else if(a=="copy"){const ok=()=>toast("Message copié."),no=()=>{$("msg").focus();$("msg").select();toast("Copie bloquée : le texte est sélectionné, copie-le à la main.")};try{navigator.clipboard.writeText(msg()).then(ok,no)}catch(e){no()}return}
- else if(a=="demo"){demo={r:{n:["Inès","Hugo","Malo","Zoé","Karim","Théo","Lucie","Sacha","Bastien","Yanis","Paul"].map(n=>[n]),p:PIECES,k:"demo"},s:blank(),ev:[]};Z=null;ouvreDemo();demo.s.me=build(demo.r).roles(1).role.indexOf("tueur");demo.s.room=0;demo.s.log=[[0,0]];tab="carte";open=false;card=false;view="";topp=true}
+ else if(a=="demo"){demo={r:{n:["Inès","Hugo","Malo","Zoé","Karim","Théo","Lucie","Sacha","Bastien","Yanis","Paul"].map(n=>[n]),p:PIECES,k:"demo"},s:blank(),ev:[]};Z=null;ouvreDemo("br");demo.s.me=1;demo.s.room=0;demo.s.log=[[0,0]];tab="carte";open=false;card=false;view="";topp=true}
  else if(a=="undemo"){demo=null;Z=null;tab="carte";open=false;card=false;view="";topp=true}
- else if(a=="sim"){const A=G.names.map((_,i)=>i),k=A.find(i=>Z.role[i]=="tueur"&&!Z.dead[i]&&i!=S.me)??A.find(i=>Z.role[i]=="tueur"&&!Z.dead[i]),v=A.find(i=>!Z.dead[i]&&i!=S.me&&Z.role[i]!="tueur"&&Z.role[i]!="jumeau")??A.find(i=>!Z.dead[i]&&i!=S.me&&Z.role[i]!="tueur");
-  if(v===undefined)return;const r=S.room===1?0:1;demo.ev.push({e:"kill",g:Z.g,m:Z.m,p:k,v,r,id:demo.ev.length,t:now()-150-Math.random()*400|0});news();toast(Z.win?CAMP[Z.win]+" !":"Quelqu'un vient de mourir. Va voir : "+G.rooms[r]+".");return}
+ else if(a=="sim"){const A=G.names.map((_,i)=>i).filter(i=>!Z.dead[i]),aut=A.filter(i=>i!=S.me),hz=L=>L[Math.random()*L.length|0],v=Z.br?hz(aut.filter(i=>Z.role[i]!="bouclier"||Z.sh[i]))??hz(aut):aut.find(i=>Z.role[i]!="tueur"&&Z.role[i]!="jumeau")??aut.find(i=>Z.role[i]!="tueur"),k=Z.br?hz(aut.filter(i=>i!=v)):aut.find(i=>Z.role[i]=="tueur")??A.find(i=>Z.role[i]=="tueur");
+  if(v===undefined)return;const r=S.room===1?0:1;demo.ev.push({e:"kill",g:Z.g,m:Z.m,p:k,v,r,id:demo.ev.length,t:now()-150-Math.random()*400|0});news();toast(Z.win?gagne(Z)+" !":Z.finale?"Plus que deux !":!Z.dead[v]?"Attaque bloquée par un bouclier !":"Quelqu'un vient de mourir. Va voir : "+G.rooms[r]+".");return}
  else if(a=="me"){S.me=+x;tab="carte";topp=true}
  else if(a=="tab"){tab=x;open=false;view="";topp=true}
  else if(a=="room"){if(S.room!==+x)S.log=[...S.log,[now(),+x]].slice(-200);S.room=+x;S.vu=now();save();render();if(!mort()&&Z.g&&Z.bodies.some(b=>b.r===+x&&b.v!=S.me))scrollTo(0,0);return}
- else if(a=="new"){view="";tab="role";open=false;if(demo){const R=G;ouvreDemo();const o=["tueur","detective","medecin","vengeur","bouffon","garde","maire","jumeau","innocent"];S.me=R.roles(Z.g+1).role.indexOf(o[Z.g%9]);render();topp=true}else{send("new",{g:Z.g+1});return}}
- else if(a=="kill"){const k=Z.role[S.me]=="tueur";if(S.room===null)return;open=false;if(k)card=true;send("kill",{v:+x,r:S.room});topp=true}
+ else if(a=="new"){view="";const br=x=="br";tab="role";open=false;if(demo){const R=G;ouvreDemo(x);const o=br?ATOUTS:["tueur","detective","medecin","vengeur","bouffon","garde","maire","jumeau","innocent"];S.me=R.roles(Z.g+1,br).role.indexOf(o[Z.g%o.length]);render();topp=true}else{send("new",{g:Z.g+1,mode:x});return}}
+ else if(a=="kill"){if(S.room===null)return;open=false;if(!mort()){card=true;cible=+x}send("kill",{v:+x,r:S.room});topp=true}
  else if(a=="soin")send("soin",{v:+x});
  else if(a=="corps")return send("corps",{v:+x});
  else if(a=="urgence"){view="";return send("urgence",{})}
  else if(a=="vote")return send("vote",{v:+x});
  else if(a=="clore")return send("clore");
  else if(a=="score")return send("score",{v:score()});
- else if(a=="fait"){card=false;tab="carte";topp=true}
+ else if(a=="fait"){card=false;cible=null;tab="carte";topp=true}
+ else if(a=="pacte"){send("pacte",{v:+x});if(demo){const b=+x;if(!Z.of[b+">"+S.me])setTimeout(()=>{if(demo&&!Z.dead[b]){demo.ev.push({e:"pacte",g:Z.g,m:Z.m,p:b,v:demo.s.me,id:demo.ev.length,t:now()});news()}},1500)}else toast("Proposition envoyée.");return}
+ else if(a=="rompre")return send("rompre",{v:+x});
+ else if(a=="duel")return send("duel",{p:S.me??0});
+ else if(a=="tir"){if(duelVu.v!==undefined)return;const v=duelVu.v=duelVu.go?Math.max(1,Math.round(performance.now()-duelVu.go)):-1;send("tir",{v,n:Z.duel.n});main();return}
+ else if(a=="esp"){const q=Z.g+"-"+Z.m;if(!(q in S.esp))S.esp[q]=[+x,Z.kills[+x]]}
  else if(a=="inv"){const q=Z.g+"-"+Z.m;if(!(q in S.inv))S.inv[q]=+x}
  else if(a=="open")open=true;else if(a=="hide")open=false;
  else if(a=="m")S.m[x]=S.m[x]==y?undefined:y;
